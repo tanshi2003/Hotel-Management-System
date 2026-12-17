@@ -11,6 +11,8 @@ urlpatterns = [
     path('api/assistant/chat/', hotel_api.assistant_chat, name='public-assistant-chat'),
     path('api/staff/login/', hotel_api.staff_login, name='staff-login'),
     path('api/staff/dashboard/', hotel_api.staff_dashboard, name='staff-dashboard'),
+    path('api/staff/rooms/', hotel_api.staff_create_room, name='staff-create-room'),
+    path('api/staff/rooms/<int:room_id>/', hotel_api.staff_update_room, name='staff-update-room'),
     path('api/staff/bookings/<str:reference>/', hotel_api.staff_update_booking, name='staff-update-booking'),
     path('', include('root_app.urls')),
     path('hms/home/', include('root_app.urls')),
