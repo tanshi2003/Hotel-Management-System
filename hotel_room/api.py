@@ -108,6 +108,18 @@ def customer_bookings(request):
     return JsonResponse({"bookings": rows})
 
 
+
+@csrf_exempt
+@require_POST
+def admin_login(request):
+    data = _body(request) or {}
+    user = authenticate(request, username=str(data.get("email", "")).strip().lower(), password=data.get("password", ""))
+    if not user or not user.is_active or not (user.is_superuser or user.is_admin):
+        return JsonResponse({"error": "Invalid administrator credentials."}, status=401)
+    return JsonResponse({"authenticated": True, "token": _issue_token(user),
+        "name": getattr(getattr(user, "person", None), "name", user.email), "role": "admin"})
+
+
 @require_GET
 def admin_dashboard(request):
     user = _admin_user(request)
@@ -300,8 +312,9 @@ def _staff(request):
 def staff_login(request):
     data = _body(request) or {}
     user = authenticate(request, username=data.get("email", ""), password=data.get("password", ""))
-    if not user or not user.is_active or not (user.is_staff or user.is_superuser or getattr(getattr(user, "person", None), "account_type", "") in ("admin", "manager", "receptionist")):
-        return JsonResponse({"error": "Invalid staff credentials or insufficient access."}, status=401)
+    role = getattr(getattr(user, "person", None), "account_type", "") if user else ""
+    if not user or not user.is_active or role not in ("manager", "receptionist") or not user.is_staff:
+        return JsonResponse({"error": "Invalid employee credentials or insufficient access."}, status=401)
     return JsonResponse({"authenticated": True, "token": _issue_token(user),
         "name": getattr(getattr(user, "person", None), "name", user.email),
         "role": "admin" if (user.is_superuser or user.is_admin) else getattr(getattr(user, "person", None), "account_type", "employee")})
