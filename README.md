@@ -13,7 +13,7 @@ Haven is a hotel discovery, room reservation and hotel-operations platform. The 
 - Use the floating Voyage AI chat assistant for room guidance and trip-planning help.
 
 ### Staff operations
-- Staff sign-in using an existing Django staff/superuser account.
+- Separate employee sign-in for manager and receptionist accounts. Administrator access is handled in its own portal.
 - Dashboard metrics for bookings, pending reservations, rooms and guests.
 - Review reservations and update their operational status.
 - Add rooms and properties, and edit nightly room rates.
@@ -89,7 +89,7 @@ Configure these environment variables on the backend host:
 - `TRAVEL_AI_API_KEY`: Gemini API key (or `GEMINI_API_KEY`).
 - `TRAVEL_AI_MODEL=gemini-2.5-flash`.
 
-Run `python manage.py migrate --run-syncdb` after deploying backend changes. The legacy Django apps do not yet have committed initial migrations, so `--run-syncdb` creates their model tables while applying the Voyage AI migrations. Create the first staff account with `python manage.py createsuperuser`. The account must have staff/superuser privileges to access the staff portal.
+Run `python manage.py migrate --run-syncdb` after deploying backend changes. The legacy Django apps do not yet have committed initial migrations, so `--run-syncdb` creates their model tables while applying the Voyage AI migrations. Create the first administrator with `python manage.py createsuperuser`. Sign in at the frontend `/admin/` portal, then create manager and receptionist accounts there. Employees use the separate Employee Portal on the customer website.
 
 ### GitHub Pages frontend
 
@@ -107,13 +107,13 @@ If the backend host changes, update `NEXT_PUBLIC_API_BASE_URL` in the workflow.
 
 - `GET /api/catalog/` room catalogue and availability filters.
 - `GET /api/rooms/<id>/` room details.
-- `POST /api/bookings/` public reservation request.
+- `POST /api/auth/register/` customer account registration.\n- `POST /api/auth/login/` customer sign-in.\n- `GET /api/customer/bookings/` signed-in customer's reservation history.\n- `POST /api/bookings/` authenticated customer reservation request.
 - `POST /api/bookings/lookup/` reservation lookup.
 - `POST /api/assistant/chat/` Voyage AI chat.
-- `POST /api/staff/login/` staff token sign-in.
+- `POST /api/staff/login/` employee token sign-in.\n- `POST /api/admin/login/` administrator token sign-in.\n- `GET /api/admin/dashboard/` administrator metrics and employee list.\n- `POST /api/admin/employees/` create a manager or receptionist account.
 - `GET /api/staff/dashboard/` staff dashboard data.
 - `POST /api/staff/bookings/<reference>/` update booking status.
 - `POST /api/staff/rooms/` add a room/property.
 - `POST /api/staff/rooms/<id>/` update a room's nightly rate.
 
-Staff API tokens are signed by Django and expire after eight hours.
+Customer, employee and administrator API tokens are signed by Django and expire after twelve hours. Keep tokens in the browser session only; passwords and Gemini credentials remain on the backend.
