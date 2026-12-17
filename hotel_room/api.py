@@ -4,7 +4,7 @@ from datetime import date
 from uuid import uuid4
 
 from django.contrib.auth import authenticate, login, logout
-from django.core.cache import cache
+from django.core import signing\nfrom django.contrib.auth import get_user_model
 from django.db import transaction
 from django.http import JsonResponse
 from django.utils.dateparse import parse_date
@@ -86,7 +86,7 @@ def create_booking(request):
     name, email, phone = [str(data.get(k, "")).strip() for k in ("name", "email", "phone")]
     if not check_in or not check_out or check_out <= check_in or check_in < date.today():
         return JsonResponse({"error": "Choose valid future check-in and check-out dates."}, status=400)
-    if not name or len(name) > 64 or "@" not in email or len(phone) < 7:
+    if not name or len(name) > 64 or "@" not in email or len(phone) < 7 or len(phone) > 16:
         return JsonResponse({"error": "Enter your name, a valid email and phone number."}, status=400)
     try:
         with transaction.atomic():
