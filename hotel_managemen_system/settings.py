@@ -16,7 +16,7 @@ if not DEBUG and SECRET_KEY == 'development-only-insecure-key-change-me':
 INSTALLED_APPS = [
     'django.contrib.admin', 'django.contrib.auth', 'django.contrib.contenttypes',
     'django.contrib.sessions', 'django.contrib.messages', 'django.contrib.staticfiles',
-    'user_profile', 'hotel_room', 'room_booking', 'management',
+    'user_profile', 'hotel_room', 'room_booking', 'management', 'travel_assistant',
 ]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -64,3 +64,8 @@ TIME_ZONE = 'UTC'
 USE_I18N = True
 USE_TZ = True
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Voyage AI configuration. Provider credentials remain server-side only.
+TRAVEL_AI_PROVIDER = os.getenv('TRAVEL_AI_PROVIDER', 'gemini')
+TRAVEL_AI_API_KEY = os.getenv('TRAVEL_AI_API_KEY', '')
+TRAVEL_AI_MODEL = os.getenv('TRAVEL_AI_MODEL', 'gemini-2.5-flash')

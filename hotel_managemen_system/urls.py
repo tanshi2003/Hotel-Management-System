@@ -9,4 +9,5 @@ urlpatterns = [
     path('hms/user/', include(('user_profile.urls', 'user_profile'))),
     path('hms/room-booking/', include('room_booking.urls')),
     path('hms/management/', include('management.urls')),
+    path('api/travel/', include('travel_assistant.urls')),
 ]
