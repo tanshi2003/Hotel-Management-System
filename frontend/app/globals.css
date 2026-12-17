@@ -72,3 +72,40 @@ button{cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}.room-image
 .room-card:nth-child(2){animation-delay:.12s}.room-card:nth-child(3){animation-delay:.24s}
 .section-heading{animation:riseIn .9s both}
 .hero-floating-card{animation-delay:.6s}
+
+
+/* Sunset Point Hotel: cinematic full-bleed header */
+.topbar{
+ position:absolute;top:0;left:0;right:0;z-index:12;
+ height:104px;padding:0 7.2%;
+ background:linear-gradient(180deg,rgba(10,25,22,.64),rgba(10,25,22,.22));
+ border-bottom:1px solid rgba(255,255,255,.2);
+ backdrop-filter:blur(9px);
+}
+.brand,.brand-word{color:#fffaf0}
+.brand-mark{color:#fff4d9;border-color:rgba(255,245,220,.65);background:rgba(255,255,255,.08)}
+.brand-dot{display:none}
+.brand-word small{color:rgba(255,248,230,.78);letter-spacing:2.5px}
+.nav-links{gap:clamp(15px,2.5vw,38px)}
+.nav-links a,.text-link{color:rgba(255,250,239,.9);font-size:12px}
+.nav-links a:hover,.nav-links .nav-active,.text-link:hover{color:#e7cf9f}
+.nav-links .nav-active{font-weight:700}
+.top-actions{gap:clamp(12px,1.8vw,27px)}
+.sign-in{background:#f2e7cf;color:#203b31;border:1px solid #f2e7cf;font-weight:700}
+.sign-in:hover{background:#fff8e9;color:#203b31}
+.mobile-toggle{color:#fff8e9}
+.hero{height:min(850px,82vw);min-height:680px;margin-top:0}
+.hero-content{padding-top:205px}
+.hero-image{inset:0}
+.hero-shade{background:linear-gradient(90deg,rgba(12,27,25,.77),rgba(15,32,30,.43) 48%,rgba(13,28,25,.06)),linear-gradient(0deg,rgba(10,24,21,.5),rgba(10,24,21,.24) 100%)}
+.footer-brand .brand-mark{background:transparent;color:var(--green);border-color:#c6b48d}
+.footer-brand,.footer-brand .brand-word{color:var(--ink)}
+.footer-brand .brand-word small{color:#8a928a}
+@media(max-width:760px){
+ .topbar{height:74px;padding:0 6%;background:rgba(15,35,29,.48)}
+ .nav-links{background:rgba(20,48,39,.97);backdrop-filter:blur(16px);border-top:1px solid #ffffff25}
+ .nav-links a,.nav-links .nav-active{color:#fff8e9}
+ .mobile-auth-link{color:#fff8e9!important}
+ .hero{height:690px;min-height:0}
+ .hero-content{padding:132px 8% 0}
+}
