@@ -20,6 +20,7 @@ INSTALLED_APPS = [
 ]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'hotel_managemen_system.cors.FrontendCorsMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -69,3 +70,8 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 TRAVEL_AI_PROVIDER = os.getenv('TRAVEL_AI_PROVIDER', 'gemini')
 TRAVEL_AI_API_KEY = os.getenv('TRAVEL_AI_API_KEY', '')
 TRAVEL_AI_MODEL = os.getenv('TRAVEL_AI_MODEL', 'gemini-2.5-flash')
+
+# GitHub Pages frontend origins, comma-separated.
+FRONTEND_ORIGINS = os.getenv('FRONTEND_ORIGINS', 'https://tanshi2003.github.io').strip()
+SESSION_COOKIE_SAMESITE = 'None' if not DEBUG else 'Lax'
+SESSION_COOKIE_SECURE = not DEBUG
