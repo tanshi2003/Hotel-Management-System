@@ -198,7 +198,8 @@ def _room(room):
         "amenities": [name for enabled, name in (
             (room.is_wifi, "Wi-Fi"), (room.is_ac, "Air conditioning"),
             (room.is_balcony, "Balcony"), (room.is_tv, "Smart TV"),
-        ) if enabled], "image_url": ROOM_GALLERIES.get(room.style, ROOM_GALLERIES["standard"])[0]["url"],\n        "images": ROOM_GALLERIES.get(room.style, ROOM_GALLERIES["standard"]),
+        ) if enabled], "image_url": ROOM_GALLERIES.get(room.style, ROOM_GALLERIES["standard"])[0]["url"],
+        "images": ROOM_GALLERIES.get(room.style, ROOM_GALLERIES["standard"]),
     }
 
 
