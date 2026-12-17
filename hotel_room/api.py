@@ -19,11 +19,31 @@ from user_profile.models import Person
 
 logger = logging.getLogger(__name__)
 ACTIVE_STATUSES = ("requested", "pending", "confirmed", "checked-in")
-ROOM_IMAGES = {
-    "standard": "https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1200&q=85",
-    "delux": "https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1200&q=85",
-    "family": "https://images.unsplash.com/photo-1564078516393-cf04bd966897?auto=format&fit=crop&w=1200&q=85",
-    "business": "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1200&q=85",
+ROOM_GALLERIES = {
+    "standard": [
+        {"url": "https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1500&q=88", "label": "Bedroom"},
+        {"url": "https://images.unsplash.com/photo-1620626011761-996317b8d101?auto=format&fit=crop&w=1500&q=88", "label": "Private bathroom"},
+        {"url": "https://images.unsplash.com/photo-1564078516393-cf04bd966897?auto=format&fit=crop&w=1500&q=88", "label": "Seating and room details"},
+        {"url": "https://images.unsplash.com/photo-1564501049412-61c2a3083791?auto=format&fit=crop&w=1500&q=88", "label": "Hotel exterior"},
+    ],
+    "delux": [
+        {"url": "https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1500&q=88", "label": "Deluxe bedroom"},
+        {"url": "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=1500&q=88", "label": "Marble bathroom"},
+        {"url": "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1500&q=88", "label": "Lounge and room details"},
+        {"url": "https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1500&q=88", "label": "Pool and property"},
+    ],
+    "family": [
+        {"url": "https://images.unsplash.com/photo-1564078516393-cf04bd966897?auto=format&fit=crop&w=1500&q=88", "label": "Family sleeping area"},
+        {"url": "https://images.unsplash.com/photo-1620626011761-996317b8d101?auto=format&fit=crop&w=1500&q=88", "label": "Family bathroom"},
+        {"url": "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1500&q=88", "label": "Additional sitting space"},
+        {"url": "https://images.unsplash.com/photo-1564501049412-61c2a3083791?auto=format&fit=crop&w=1500&q=88", "label": "Hotel grounds"},
+    ],
+    "business": [
+        {"url": "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1500&q=88", "label": "Business suite"},
+        {"url": "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=1500&q=88", "label": "Ensuite bathroom"},
+        {"url": "https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1500&q=88", "label": "Bedroom details"},
+        {"url": "https://images.unsplash.com/photo-1564501049412-61c2a3083791?auto=format&fit=crop&w=1500&q=88", "label": "Property exterior"},
+    ],
 }
 
 
@@ -69,7 +89,7 @@ def _staff_user(request):
 
 def _admin_user(request):
     user = _api_user(request)
-    role = getattr(getattr(user, "person", None), "account_type", "") if user else ""
+    role = getattr(_person_for(user), "account_type", "") if user else ""
     return user if user and (user.is_superuser or user.is_admin or role == "admin") else None
 
 
@@ -143,7 +163,7 @@ def admin_dashboard(request):
     if not user:
         return JsonResponse({"error": "Administrator access required."}, status=403)
     User = get_user_model()
-    return JsonResponse({"name": getattr(getattr(user, "person", None), "name", user.email),
+    return JsonResponse({"name": getattr(_person_for(user), "name", user.email),
         "staff": list(User.objects.filter(is_staff=True).values("id", "email", "is_active", "is_admin", "is_manager", "is_receptionist")),
         "stats": {"customers": User.objects.filter(is_guest=True).count(), "employees": User.objects.filter(is_staff=True).count(),
                   "bookings": Booking.objects.count(), "rooms": Room.objects.count()}})
