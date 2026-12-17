@@ -1,14 +1,17 @@
 import json
 import logging
+from html import escape
 from datetime import date
 from uuid import uuid4
 
 from django.contrib.auth import authenticate
 from django.conf import settings
 from django.core import signing
+from django.core.mail import EmailMultiAlternatives
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.http import JsonResponse
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
@@ -80,6 +83,69 @@ def _api_user(request):
 def _issue_token(user):
     return signing.dumps({"uid": user.pk}, salt="haven.api.auth")
 
+def _send_login_notification(user, role):
+    """Send a branded sign-in confirmation without interrupting authentication."""
+    recipient = (getattr(user, "email", "") or "").strip()
+    if not recipient:
+        logger.warning("Login notification skipped: account %s has no email.", user.pk)
+        return False
+
+    name = getattr(_person_for(user), "name", "") or getattr(user, "get_full_name", lambda: "")() or "there"
+    safe_name = escape(name)
+    safe_email = escape(recipient)
+    role_label = escape(role.title())
+    signed_in_at = timezone.localtime().strftime("%d %B %Y at %I:%M %p %Z")
+    subject = "A successful sign-in to your Sunset Point Hotel account"
+    text_body = (
+        f"Hello {name},\\n\\n"
+        "We're pleased to let you know that your Sunset Point Hotel account was signed in successfully.\\n\\n"
+        f"Account: {recipient}\\n"
+        f"Account type: {role.title()}\\n"
+        f"Sign-in time: {signed_in_at}\\n\\n"
+        "If this was you, no action is needed. If you don't recognise this activity, "
+        "please contact the hotel team and change your account password.\\n\\n"
+        "Thank you for choosing Sunset Point Hotel.\\n"
+        "Warm regards,\\nSunset Point Hotel Team"
+    )
+    html_body = f"""
+    <div style="margin:0;background:#f3f1e9;padding:36px 14px;font-family:Arial,sans-serif;color:#243b32">
+      <div style="max-width:600px;margin:0 auto;background:#fffefa;border:1px solid #e8e2d4">
+        <div style="padding:28px 34px;background:#203d34;color:#fff8e9">
+          <div style="font-family:Georgia,serif;font-size:25px;letter-spacing:2px">SUNSET POINT</div>
+          <div style="margin-top:6px;font-size:10px;letter-spacing:3px;color:#e5d4b0">HOTEL</div>
+        </div>
+        <div style="padding:34px">
+          <div style="font-size:11px;letter-spacing:2px;color:#a18759;font-weight:bold">ACCOUNT SECURITY NOTIFICATION</div>
+          <h1 style="font-family:Georgia,serif;font-size:30px;font-weight:normal;margin:16px 0;color:#203d34">Welcome back, {safe_name}.</h1>
+          <p style="font-size:15px;line-height:1.7;color:#58665e">Your Sunset Point Hotel account was signed in successfully. We're glad to have you with us.</p>
+          <div style="margin:24px 0;padding:18px 20px;background:#f6f4ed;border-left:3px solid #c8ad7b">
+            <div style="font-size:11px;color:#8b806a;letter-spacing:1px;margin-bottom:8px">SIGN-IN DETAILS</div>
+            <p style="margin:7px 0;font-size:14px"><strong>Account:</strong> {safe_email}</p>
+            <p style="margin:7px 0;font-size:14px"><strong>Account type:</strong> {role_label}</p>
+            <p style="margin:7px 0;font-size:14px"><strong>Time:</strong> {escape(signed_in_at)}</p>
+          </div>
+          <p style="font-size:14px;line-height:1.7;color:#58665e">If this was you, there's nothing else you need to do. If you don't recognise this sign-in, please change your password and contact our team.</p>
+          <p style="font-size:14px;line-height:1.7;color:#58665e;margin-top:28px">Thank you,<br><strong style="color:#203d34">Sunset Point Hotel Team</strong></p>
+        </div>
+        <div style="padding:17px 34px;background:#f6f4ed;color:#8a928a;font-size:11px">This is an automatic account security message. Please do not reply with your password.</div>
+      </div>
+    </div>
+    """
+    try:
+        message = EmailMultiAlternatives(
+            subject=subject,
+            body=text_body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=[recipient],
+        )
+        message.attach_alternative(html_body, "text/html")
+        message.send(fail_silently=False)
+        return True
+    except Exception:
+        logger.exception("Could not send sign-in notification to %s.", recipient)
+        return False
+
+
 
 def _staff_user(request):
     user = _api_user(request)
@@ -127,7 +193,8 @@ def customer_login(request):
     user = authenticate(request, email=email, password=data.get("password", ""))
     if not user or not user.is_active or not user.is_guest or user.is_staff or user.is_admin or user.is_superuser:
         return JsonResponse({"error": "Invalid customer credentials."}, status=401)
-    return JsonResponse({"token": _issue_token(user), "name": getattr(_person_for(user), "name", user.email), "email": user.email, "role": "customer"})
+    email_sent = _send_login_notification(user, "Customer")
+    return JsonResponse({"token": _issue_token(user), "name": getattr(_person_for(user), "name", user.email), "email": user.email, "role": "customer", "login_email_sent": email_sent})
 
 
 @require_GET
@@ -153,8 +220,9 @@ def admin_login(request):
     user = authenticate(request, username=str(data.get("email", "")).strip().lower(), password=data.get("password", ""))
     if not user or not user.is_active or not (user.is_superuser or user.is_admin):
         return JsonResponse({"error": "Invalid administrator credentials."}, status=401)
+    email_sent = _send_login_notification(user, "Administrator")
     return JsonResponse({"authenticated": True, "token": _issue_token(user),
-        "name": getattr(_person_for(user), "name", user.email), "role": "admin"})
+        "name": getattr(_person_for(user), "name", user.email), "role": "admin", "login_email_sent": email_sent})
 
 
 @require_GET
@@ -362,9 +430,11 @@ def staff_login(request):
     role = getattr(getattr(user, "person", None), "account_type", "") if user else ""
     if not user or not user.is_active or role not in ("manager", "receptionist") or not user.is_staff:
         return JsonResponse({"error": "Invalid employee credentials or insufficient access."}, status=401)
+    role_name = "Administrator" if (user.is_superuser or user.is_admin) else getattr(getattr(user, "person", None), "account_type", "employee")
+    email_sent = _send_login_notification(user, role_name)
     return JsonResponse({"authenticated": True, "token": _issue_token(user),
         "name": getattr(getattr(user, "person", None), "name", user.email),
-        "role": "admin" if (user.is_superuser or user.is_admin) else getattr(getattr(user, "person", None), "account_type", "employee")})
+        "role": role_name, "login_email_sent": email_sent})
 
 
 @require_GET
