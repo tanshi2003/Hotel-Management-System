@@ -75,3 +75,19 @@ TRAVEL_AI_MODEL = os.getenv('TRAVEL_AI_MODEL', 'gemini-2.5-flash')
 FRONTEND_ORIGINS = os.getenv('FRONTEND_ORIGINS', 'https://tanshi2003.github.io').strip()
 SESSION_COOKIE_SAMESITE = 'None' if not DEBUG else 'Lax'
 SESSION_COOKIE_SECURE = not DEBUG
+
+
+# Transactional email for account sign-in notifications.
+# Use the console backend locally when SMTP credentials are not configured.
+EMAIL_HOST = os.getenv('SMTP_EMAIL_HOST', '')
+EMAIL_PORT = int(os.getenv('SMTP_EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.getenv('SMTP_EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('SMTP_EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = os.getenv('SMTP_EMAIL_USE_TLS', 'True').strip().lower() in ('1', 'true', 'yes', 'on')
+EMAIL_TIMEOUT = int(os.getenv('SMTP_EMAIL_TIMEOUT', '10'))
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Sunset Point Hotel <no-reply@sunsetpointhotel.com>')
+EMAIL_BACKEND = (
+    'django.core.mail.backends.smtp.EmailBackend'
+    if EMAIL_HOST and EMAIL_HOST_USER and EMAIL_HOST_PASSWORD
+    else 'django.core.mail.backends.console.EmailBackend'
+)
