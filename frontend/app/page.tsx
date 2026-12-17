@@ -3,8 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight, CalendarDays, Compass, Heart, Hotel,
-  MapPin, Menu, Search, ShieldCheck, Sparkles, Star, Users, Wifi, Wind,
-  Tv, Waves, X,
+  MapPin, Menu, Search, ShieldCheck, Sparkles, Star, Waves, X,
 } from "lucide-react";
 
 type Room = {
@@ -37,7 +36,6 @@ export default function Home() {
   const [activeFilter, setActiveFilter] = useState("all");
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
-  const [guests, setGuests] = useState("2 guests");
   const [favorites, setFavorites] = useState<number[]>([]);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [notice, setNotice] = useState("");
