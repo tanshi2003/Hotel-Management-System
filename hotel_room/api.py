@@ -621,56 +621,79 @@ def lookup_booking(request):
 @csrf_exempt
 @require_POST
 def assistant_chat(request):
-    data = _body(request)
-    message = str((data or {}).get("message", "")).strip()
+    data = _body(request) or {}
+    message = str(data.get("message", "")).strip()
     if not message or len(message) > 4000:
         return JsonResponse({"error": "Write a message (up to 4,000 characters)."}, status=400)
+
+    question = message.lower()
+    rooms = list(Room.objects.select_related("hotel").order_by("hotel__name", "booking_price")[:60])
+    inventory = [{
+        "hotel": room.hotel.name, "room": room.room_number, "style": room.get_style_display(),
+        "price": room.booking_price,
+        "amenities": [name for enabled, name in (
+            (room.is_wifi, "Wi-Fi"), (room.is_ac, "Air conditioning"),
+            (room.is_balcony, "Balcony"), (room.is_tv, "Smart TV"),
+        ) if enabled],
+    } for room in rooms]
+
+    # Answer common hotel questions locally. These responses do not wait for an AI provider.
+    if any(word in question for word in ("price", "pricing", "how much", "room options", "show me rooms", "available rooms", "list rooms")):
+        lines = [f"- **{row['hotel']}**, {row['style']} (Room {row['room']}): ₹{row['price']:,} per night" for row in inventory[:12]]
+        reply = " **Current room rates**\n" + ("\n".join(lines) if lines else "Please contact the hotel for current room rates.") + "\n\nAvailability is confirmed when you submit your dates in the booking form."
+        return JsonResponse({"reply": reply})
+    if any(word in question for word in ("amenit", "facilities", "wifi", "wi-fi", "air conditioning", "balcony", "tv")):
+        lines = [f"- **{row['style']} · Room {row['room']}**: {', '.join(row['amenities']) if row['amenities'] else 'Please contact the hotel to confirm amenities.'}" for row in inventory[:12]]
+        return JsonResponse({"reply": "**Room amenities**\n" + ("\n".join(lines) if lines else "Please contact the hotel for amenity details.")})
+    if any(word in question for word in ("how do i book", "how to book", "booking process", "reserve a room", "make a booking")):
+        return JsonResponse({"reply": "**How to book a stay**\n1. Browse the rooms and select one.\n2. Choose check-in and check-out dates.\n3. Sign in or create your customer account.\n4. Submit your reservation request and save its reference.\n\nThe hotel team confirms the reservation by updating its status."})
+    if any(word in question for word in ("availability", "is it available", "are there rooms", "vacancy", "free room")):
+        return JsonResponse({"reply": "I can help you check the room options, but availability depends on your dates. Choose your check-in and check-out dates in the **Find a stay** search, then open a room and submit a booking request to check it."})
+    if any(word in question for word in ("hello", "hi", "hey", "good morning", "good evening")) and len(question.split()) <= 5:
+        return JsonResponse({"reply": "Hello! Welcome to **Sunset Point Hotel**. I can help with room rates, amenities, booking steps and checking availability for your dates. What would you like to know?"})
+
     from django.conf import settings
     api_key = getattr(settings, "TRAVEL_AI_API_KEY", "")
     configured_model = getattr(settings, "TRAVEL_AI_MODEL", "gemini-2.5-flash-lite")
-    model = "gemini-2.5-flash-lite" if configured_model == "gemini-2.5-flash" else configured_model
-    history = data.get("history", []) if isinstance(data, dict) else []
-    history = history[-4:] if isinstance(history, list) else []
+    model = "gemini-2.5-flash-lite" if configured_model in ("gemini-2.5-flash", "gemini-2.5-flash-lite") else configured_model
+    history = data.get("history", [])
+    history = history[-2:] if isinstance(history, list) else []
     contents = []
     for item in history:
         if isinstance(item, dict) and item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str):
-            contents.append({"role": "user" if item["role"] == "user" else "model", "parts": [{"text": item["content"][:900]}]})
+            contents.append({"role": "user" if item["role"] == "user" else "model", "parts": [{"text": item["content"][:500]}]})
     contents.append({"role": "user", "parts": [{"text": message}]})
-    inventory = list(Room.objects.select_related("hotel").values("hotel__name", "room_number", "style", "booking_price")[:60])
-    question = message.lower()
-    if any(word in question for word in ("price", "pricing", "how much", "room options", "show me rooms", "available rooms")):
-        lines = [f"- **{row['hotel__name']}**, {row['style']} room: ₹{row['booking_price']:,} per night" for row in inventory[:8]]
-        return JsonResponse({"reply": "Here are the current sample stays and nightly rates:\n" + "\n".join(lines) + "\n\nChoose a room to view its details and check your dates. Availability is confirmed during booking."})
-    if any(word in question for word in ("how do i book", "how to book", "booking process", "reserve a room", "make a booking")):
-        return JsonResponse({"reply": "**Booking a Sunset Point Hotel stay**\n1. Browse the room collection.\n2. Open a room and choose your check-in and check-out dates.\n3. Enter your guest details and submit the reservation request.\n4. Save your reference to look up the request later.\n\nA submitted request is not a confirmed booking until the hotel team updates its status."})
     if not api_key:
-        return JsonResponse({"error": "Voyage AI is not configured yet. Add TRAVEL_AI_API_KEY to the backend environment."}, status=503)
+        return JsonResponse({"reply": "I can answer questions about the room rates, amenities, booking steps and date-based availability here. For anything else, please contact the hotel team."})
     prompt = (
-        "You are Voyage, Sunset Point Hotel's friendly travel and booking concierge. Answer clearly, warmly, and concisely. "
-        "Format answers for easy scanning: use **bold** for important names, prices, dates and next steps; use short headings and bullet lists for multiple options. "
-        "When useful, finish with one clear next action, such as browsing stays, checking a booking, or signing in. "
-        "Use this current room catalogue as context, but never claim a room is available for dates until the booking API confirms it. "
-        "Never claim a booking is made. Direct users to use the booking form. Do not invent amenities, policies or live travel facts. "
-        "Inventory snapshot: " + json.dumps(inventory) +
-        ". You can help compare listed rooms, explain booking steps, and plan trips. Currency is INR."
+        "You are the concise, helpful customer-service concierge for Sunset Point Hotel. "
+        "Answer only hotel and guest-stay questions. Use short, direct answers and simple bullets. "
+        "Never invent hotel policies, amenities, prices, location details or live availability. "
+        "Use this current room catalogue: " + json.dumps(inventory) +
+        ". Availability is checked only by the booking form. A request is not confirmed until the hotel team updates its status. Currency is INR."
     )
     try:
         import requests
         response = requests.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             params={"key": api_key},
-            json={"system_instruction": {"parts": [{"text": prompt}]}, "contents": contents,
-                  "generationConfig": {"temperature": 0.35, "maxOutputTokens": 420}},
-            timeout=(3, 16),
+            json={
+                "system_instruction": {"parts": [{"text": prompt}]},
+                "contents": contents,
+                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 220, "thinkingConfig": {"thinkingBudget": 0}},
+            },
+            timeout=(2, 8),
         )
         response.raise_for_status()
         parts = response.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
         reply = "\n".join(part.get("text", "") for part in parts).strip()
-        if not reply: raise ValueError("Empty response")
+        if not reply:
+            raise ValueError("Empty response")
         return JsonResponse({"reply": reply})
     except Exception:
-        logger.exception("Voyage AI request failed")
-        return JsonResponse({"error": "Voyage AI is temporarily unavailable. Please try again."}, status=502)
+        logger.exception("Hotel concierge request failed")
+        return JsonResponse({"reply": "I can quickly help with room rates, amenities, booking steps and availability checks. Please try one of those, or contact the hotel team for anything else."})
+
 
 
 def _staff(request):
