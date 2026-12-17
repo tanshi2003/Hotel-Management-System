@@ -1,9 +1,11 @@
 from django.contrib import admin
 from django.urls import path, include
+from hotel_room.api import catalog
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('', include('root_app.urls')),  # this line handles '/'
+    path('api/catalog/', catalog, name='public-room-catalog'),
+    path('', include('root_app.urls')),
     path('hms/home/', include('root_app.urls')),
     path('hms/rooms/', include('hotel_room.urls')),
     path('hms/user/', include(('user_profile.urls', 'user_profile'))),
