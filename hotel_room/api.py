@@ -36,6 +36,16 @@ def _body(request):
 
 
 
+
+def _person_for(user):
+    if not user:
+        return None
+    try:
+        return user.person
+    except Person.DoesNotExist:
+        return None
+
+
 def _api_user(request):
     header = request.headers.get("Authorization", "")
     if not header.startswith("Bearer "):
@@ -53,7 +63,7 @@ def _issue_token(user):
 
 def _staff_user(request):
     user = _api_user(request)
-    role = getattr(getattr(user, "person", None), "account_type", "") if user else ""
+    role = getattr(_person_for(user), "account_type", "") if user else ""
     return user if user and (user.is_superuser or user.is_admin or role in ("admin", "manager", "receptionist")) else None
 
 
@@ -97,7 +107,7 @@ def customer_login(request):
     user = authenticate(request, email=email, password=data.get("password", ""))
     if not user or not user.is_active or not user.is_guest or user.is_staff or user.is_admin or user.is_superuser:
         return JsonResponse({"error": "Invalid customer credentials."}, status=401)
-    return JsonResponse({"token": _issue_token(user), "name": getattr(user.person, "name", user.email), "email": user.email, "role": "customer"})
+    return JsonResponse({"token": _issue_token(user), "name": getattr(_person_for(user), "name", user.email), "email": user.email, "role": "customer"})
 
 
 @require_GET
@@ -124,7 +134,7 @@ def admin_login(request):
     if not user or not user.is_active or not (user.is_superuser or user.is_admin):
         return JsonResponse({"error": "Invalid administrator credentials."}, status=401)
     return JsonResponse({"authenticated": True, "token": _issue_token(user),
-        "name": getattr(getattr(user, "person", None), "name", user.email), "role": "admin"})
+        "name": getattr(_person_for(user), "name", user.email), "role": "admin"})
 
 
 @require_GET
