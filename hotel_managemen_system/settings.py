@@ -68,7 +68,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Voyage AI configuration. Provider credentials remain server-side only.
 TRAVEL_AI_PROVIDER = os.getenv('TRAVEL_AI_PROVIDER', 'gemini')
-TRAVEL_AI_API_KEY = os.getenv('TRAVEL_AI_API_KEY', '')
+TRAVEL_AI_API_KEY = os.getenv('TRAVEL_AI_API_KEY', os.getenv('GEMINI_API_KEY', ''))
 TRAVEL_AI_MODEL = os.getenv('TRAVEL_AI_MODEL', 'gemini-2.5-flash')
 
 # GitHub Pages frontend origins, comma-separated.
