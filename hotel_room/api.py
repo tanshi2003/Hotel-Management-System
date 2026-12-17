@@ -21,15 +21,17 @@ def catalog(request):
 
     query = request.GET.get("q", "").strip()
     style = request.GET.get("style", "").strip().lower()
-    check_in = parse_date(request.GET.get("check_in", ""))
-    check_out = parse_date(request.GET.get("check_out", ""))
+    raw_check_in = request.GET.get("check_in", "").strip()
+    raw_check_out = request.GET.get("check_out", "").strip()
+    check_in = parse_date(raw_check_in)
+    check_out = parse_date(raw_check_out)
 
     if query:
         rooms = rooms.filter(hotel__name__icontains=query) | rooms.filter(style__icontains=query)
     if style in {"standard", "delux", "family", "business"}:
         rooms = rooms.filter(style=style)
 
-    if check_in or check_out:
+    if raw_check_in or raw_check_out:
         if not check_in or not check_out or check_out <= check_in:
             return JsonResponse({"error": "Enter a valid check-in and check-out date range."}, status=400)
         active_statuses = ("requested", "pending", "confirmed", "checked-in")
