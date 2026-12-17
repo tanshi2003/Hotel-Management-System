@@ -5,6 +5,9 @@
 
 create extension if not exists btree_gist with schema extensions;
 
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   display_name text not null default '',
@@ -14,10 +17,10 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 
-create or replace function public.handle_new_auth_user()
+create or replace function private.handle_new_auth_user()
 returns trigger
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $$
 begin
@@ -35,7 +38,8 @@ $$;
 drop trigger if exists on_auth_user_created_profile on auth.users;
 create trigger on_auth_user_created_profile
   after insert on auth.users
-  for each row execute function public.handle_new_auth_user();
+  for each row execute function private.handle_new_auth_user();
+revoke all on function private.handle_new_auth_user() from public, anon, authenticated;
 
 create table if not exists public.hotels (
   id uuid primary key default gen_random_uuid(),
@@ -66,20 +70,23 @@ create table if not exists public.room_types (
   amenities text[] not null default '{}',
   cover_image_url text,
   created_at timestamptz not null default now(),
-  unique (hotel_id, name)
+  unique (hotel_id, name),
+  unique (id, hotel_id)
 );
 
 create table if not exists public.rooms (
   id uuid primary key default gen_random_uuid(),
   hotel_id uuid not null references public.hotels(id) on delete cascade,
-  room_type_id uuid not null references public.room_types(id) on delete restrict,
+  room_type_id uuid not null,
   room_number text not null,
   floor smallint,
   is_active boolean not null default true,
   maintenance_note text,
   created_at timestamptz not null default now(),
   unique (hotel_id, room_number),
-  unique (id, hotel_id)
+  unique (id, hotel_id),
+  constraint rooms_type_matches_hotel foreign key (room_type_id, hotel_id)
+    references public.room_types(id, hotel_id) on delete restrict
 );
 
 create table if not exists public.bookings (
