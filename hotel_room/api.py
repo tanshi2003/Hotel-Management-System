@@ -304,8 +304,6 @@ def assistant_chat(request):
     api_key = getattr(settings, "TRAVEL_AI_API_KEY", "")
     configured_model = getattr(settings, "TRAVEL_AI_MODEL", "gemini-2.5-flash-lite")
     model = "gemini-2.5-flash-lite" if configured_model == "gemini-2.5-flash" else configured_model
-    if not api_key:
-        return JsonResponse({"error": "Voyage AI is not configured yet. Add TRAVEL_AI_API_KEY to the backend environment."}, status=503)
     history = data.get("history", []) if isinstance(data, dict) else []
     history = history[-4:] if isinstance(history, list) else []
     contents = []
@@ -315,6 +313,8 @@ def assistant_chat(request):
     contents.append({"role": "user", "parts": [{"text": message}]})
     inventory = list(Room.objects.select_related("hotel").values("hotel__name", "room_number", "style", "booking_price")[:60])
     question = message.lower()
+    if not api_key:
+        return JsonResponse({"error": "Voyage AI is not configured yet. Add TRAVEL_AI_API_KEY to the backend environment."}, status=503)
     if any(word in question for word in ("price", "pricing", "how much", "room options", "show me rooms", "available rooms")):
         lines = [f"- **{row['hotel__name']}**, {row['style']} room: ₹{row['booking_price']:,} per night" for row in inventory[:8]]
         return JsonResponse({"reply": "Here are the current sample stays and nightly rates:\n" + "\n".join(lines) + "\n\nChoose a room to view its details and check your dates. Availability is confirmed during booking."})
