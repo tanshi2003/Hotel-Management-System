@@ -219,6 +219,13 @@ Deploy the Django application separately from the static frontend. Configure the
 | `FRONTEND_ORIGINS` | Allowed frontend origin, e.g. `https://tanshi2003.github.io` |
 | `TRAVEL_AI_API_KEY` | Gemini API key; can also use `GEMINI_API_KEY` |
 | `TRAVEL_AI_MODEL` | Gemini model name, recommended `gemini-2.5-flash-lite` |
+| `SMTP_EMAIL_HOST` | SMTP server hostname for sign-in emails |
+| `SMTP_EMAIL_PORT` | SMTP port, usually `587` |
+| `SMTP_EMAIL_HOST_USER` | SMTP account username |
+| `SMTP_EMAIL_HOST_PASSWORD` | SMTP account password or app password |
+| `SMTP_EMAIL_USE_TLS` | Use STARTTLS, normally `True` |
+| `SMTP_EMAIL_TIMEOUT` | SMTP timeout in seconds, default `10` |
+| `DEFAULT_FROM_EMAIL` | Verified sender address shown to recipients |
 
 After deploying backend changes, run:
 
@@ -258,6 +265,8 @@ Use the administrator portal to create employee accounts. Employees use the Empl
 | POST | `/api/admin/login/` | Administrator sign-in |
 | GET | `/api/admin/dashboard/` | Administrator metrics and employee list |
 | POST | `/api/admin/employees/` | Create an employee account |
+
+After a successful customer, employee or administrator sign-in, the backend sends a branded HTML and plain-text security confirmation to the account email address. Configure the SMTP environment variables above on the backend host to deliver messages. Without SMTP configuration, Django uses its console email backend for local development. An email delivery failure is logged and does not block a valid sign-in.
 
 Customer, employee and administrator access uses Django-signed tokens with a twelve-hour maximum age. The frontend stores customer sign-in tokens in browser local storage until sign-out or expiry.
 
