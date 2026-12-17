@@ -1,208 +1,58 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import {
-  ArrowRight, CalendarDays, Compass, Heart, Hotel,
-  MapPin, Menu, Search, ShieldCheck, Sparkles, Star, Waves, X,
-} from "lucide-react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { ArrowRight, CalendarDays, Check, ChevronDown, Compass, Heart, Hotel, MapPin, Menu, MessageCircle, Search, Send, ShieldCheck, Sparkles, Star, Waves, X, BedDouble, UserRound, ClipboardList, LogIn, LogOut, RefreshCw } from "lucide-react";
 
-type Room = {
-  id: number;
-  hotel: string;
-  room_number: string;
-  style: string;
-  style_key: string;
-  price_per_night: number;
-  amenities: string[];
-  image_url: string;
-};
+type Room = { id:number; hotel:string; hotel_id:number; room_number:string; style:string; style_key:string; price_per_night:number; amenities:string[]; image_url:string };
+type ChatMessage = { role:"assistant"|"user"; content:string };
+type BookingResult = { reservation_number:string; status:string; guest:string; hotel:string; room:string; check_in:string; check_out:string; nights:number; total:number };
+const API = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/$/,"");
+const money = (n:number) => new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0}).format(n);
+const today = new Date().toISOString().slice(0,10);
+const filters=[["All stays","all"],["Deluxe","delux"],["Standard","standard"],["Family suite","family"],["Business","business"]];
 
-const filters = [
-  { label: "All stays", value: "all" },
-  { label: "Deluxe", value: "delux" },
-  { label: "Standard", value: "standard" },
-  { label: "Family suite", value: "family" },
-  { label: "Business", value: "business" },
-];
+export default function Home(){
+ const [rooms,setRooms]=useState<Room[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
+ const [query,setQuery]=useState(""),[filter,setFilter]=useState("all"),[checkIn,setCheckIn]=useState(""),[checkOut,setCheckOut]=useState("");
+ const [selected,setSelected]=useState<Room|null>(null),[bookingOpen,setBookingOpen]=useState(false),[bookingBusy,setBookingBusy]=useState(false),[bookingError,setBookingError]=useState(""),[bookingResult,setBookingResult]=useState<BookingResult|null>(null);
+ const [guest,setGuest]=useState({name:"",email:"",phone:""});
+ const [lookupOpen,setLookupOpen]=useState(false),[lookupCode,setLookupCode]=useState(""),[lookupEmail,setLookupEmail]=useState(""),[lookupResult,setLookupResult]=useState<any>(null),[lookupError,setLookupError]=useState("");
+ const [chatOpen,setChatOpen]=useState(false),[chatInput,setChatInput]=useState(""),[chatBusy,setChatBusy]=useState(false),[chatMessages,setChatMessages]=useState<ChatMessage[]>([{role:"assistant",content:"Hi, I’m Voyage, your Haven travel concierge. Ask me about our rooms, choosing a stay, booking steps, or planning your trip. ✨"}]);
+ const [staffOpen,setStaffOpen]=useState(false),[staffEmail,setStaffEmail]=useState(""),[staffPassword,setStaffPassword]=useState(""),[staffError,setStaffError]=useState(""),[staffBusy,setStaffBusy]=useState(false),[dashboard,setDashboard]=useState<any>(null),[staffName,setStaffName]=useState("");
+ const [mobileMenu,setMobileMenu]=useState(false),[notice,setNotice]=useState("");
 
-const money = (amount: number) =>
-  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount);
+ async function loadRooms(){
+  setLoading(true);setError("");
+  const p=new URLSearchParams();if(query.trim())p.set("q",query.trim());if(filter!=="all")p.set("style",filter);if(checkIn)p.set("check_in",checkIn);if(checkOut)p.set("check_out",checkOut);
+  try{const r=await fetch(API+"/api/catalog/?"+p.toString());const d=await r.json();if(!r.ok)throw new Error(d.error||"Could not load rooms");setRooms(d.rooms||[]);}
+  catch(e){setError(e instanceof Error?e.message:"Could not connect to the hotel server.");setRooms([]);}finally{setLoading(false);}
+ }
+ useEffect(()=>{void loadRooms();},[]);
+ const visible=useMemo(()=>rooms,[rooms]);
+ async function search(e:FormEvent){e.preventDefault();if((checkIn&&!checkOut)||(!checkIn&&checkOut)|| (checkIn&&checkOut&&checkOut<=checkIn)){setNotice("Please choose a valid check-in and check-out date.");return;}setNotice("");await loadRooms();}
+ function openBooking(room:Room){setSelected(room);setBookingResult(null);setBookingError("");setBookingOpen(true);}
+ async function submitBooking(e:FormEvent){e.preventDefault();if(!selected)return;setBookingBusy(true);setBookingError("");try{const r=await fetch(API+"/api/bookings/",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({room_id:selected.id,check_in:checkIn,check_out:checkOut,...guest})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Booking could not be placed");setBookingResult(d);await loadRooms();}catch(e){setBookingError(e instanceof Error?e.message:"Booking failed");}finally{setBookingBusy(false);}}
+ async function sendChat(value=chatInput){const message=value.trim();if(!message||chatBusy)return;const history=[...chatMessages,{role:"user" as const,content:message}];setChatMessages(history);setChatInput("");setChatBusy(true);try{const r=await fetch(API+"/api/assistant/chat/",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,history:chatMessages.slice(-10)})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Assistant unavailable");setChatMessages(v=>[...v,{role:"assistant",content:d.reply}]);}catch(e){setChatMessages(v=>[...v,{role:"assistant",content:e instanceof Error?e.message:"I couldn't connect just now. Please try again."}]);}finally{setChatBusy(false);}}
+ async function lookup(e:FormEvent){e.preventDefault();setLookupError("");setLookupResult(null);try{const r=await fetch(API+"/api/bookings/lookup/",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reservation_number:lookupCode,email:lookupEmail})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Booking not found");setLookupResult(d);}catch(e){setLookupError(e instanceof Error?e.message:"Lookup failed");}}
+ async function staffLogin(e:FormEvent){e.preventDefault();setStaffBusy(true);setStaffError("");try{const r=await fetch(API+"/api/staff/login/",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:staffEmail,password:staffPassword})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Sign in failed");setStaffName(d.name);await loadDashboard();}catch(e){setStaffError(e instanceof Error?e.message:"Staff sign in failed");}finally{setStaffBusy(false);}}
+ async function loadDashboard(){const r=await fetch(API+"/api/staff/dashboard/",{credentials:"include"});const d=await r.json();if(!r.ok)throw new Error(d.error||"Could not load dashboard");setDashboard(d);}
+ async function changeStatus(reference:string,status:string){try{const r=await fetch(API+"/api/staff/bookings/"+encodeURIComponent(reference)+"/",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({status})});const d=await r.json();if(!r.ok)throw new Error(d.error);await loadDashboard();}catch(e){setStaffError(e instanceof Error?e.message:"Could not update booking");}}
+ return <main>
+  <header className="topbar"><a className="brand" href="#"><span className="brand-mark"><Hotel size={19}/></span><span>haven<span className="brand-dot">.</span></span></a><button className="mobile-toggle" onClick={()=>setMobileMenu(!mobileMenu)} aria-label="Toggle menu">{mobileMenu?<X/>:<Menu/>}</button><nav className={mobileMenu?"nav-links nav-open":"nav-links"}><a href="#stays" onClick={()=>setMobileMenu(false)}>Find a stay</a><a href="#experience" onClick={()=>setMobileMenu(false)}>The experience</a><a href="#voyage" onClick={()=>{setMobileMenu(false);setChatOpen(true)}}>Voyage AI</a></nav><div className="top-actions"><button className="text-link" onClick={()=>{setLookupOpen(true);setLookupResult(null);setLookupError("");}}>Find my booking</button><button className="sign-in" onClick={()=>{setStaffOpen(true);setDashboard(null);setStaffError("");}}>Staff portal <ArrowRight size={15}/></button></div></header>
+  <section className="hero"><div className="hero-image"/><div className="hero-shade"/><div className="hero-content"><div className="eyebrow light"><span/> STAYS THAT STAY WITH YOU</div><h1>Find your place<br/><em>in the world.</em></h1><p>Thoughtful stays. Unforgettable journeys. Every detail, a little more considered.</p><a href="#stays" className="hero-link">Explore stays <ArrowRight size={16}/></a></div><div className="hero-note"><span>01 / 03</span><i/> Curated stays, considered travel</div></section>
+  <section className="search-wrap" id="stays"><form className="search-panel" onSubmit={search}><label className="search-field destination-field"><span>DESTINATION OR PROPERTY</span><div><MapPin size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search a hotel or room type"/></div></label><label className="search-field"><span>CHECK IN</span><div><CalendarDays size={17}/><input type="date" min={today} value={checkIn} onChange={e=>setCheckIn(e.target.value)}/></div></label><label className="search-field"><span>CHECK OUT</span><div><CalendarDays size={17}/><input type="date" min={checkIn||today} value={checkOut} onChange={e=>setCheckOut(e.target.value)}/></div></label><button className="search-button"><Search size={18}/> Search stays</button></form>{notice&&<p className="inline-notice">{notice}</p>}</section>
+  <section className="section collection-section"><div className="section-heading"><div><div className="eyebrow"><span/> THE HAVEN COLLECTION</div><h2>Stay somewhere <em>special.</em></h2></div><p>Browse real room inventory, compare nightly rates, and reserve your dates directly.</p></div><div className="collection-toolbar"><div className="filter-list">{filters.map(([label,value])=><button key={value} className={filter===value?"filter-chip selected":"filter-chip"} onClick={()=>{setFilter(value);setTimeout(()=>void loadRooms(),0);}}>{label}</button>)}</div><span className="result-count">{loading?"Finding stays…":rooms.length+" rooms available in catalogue"}</span></div>
+  {error?<div className="state-panel error-panel"><h3>Hotel server unavailable</h3><p>{error}</p><button className="outline-button" onClick={()=>void loadRooms()}>Retry <RefreshCw size={15}/></button></div>:loading?<div className="room-grid">{[1,2,3].map(n=><div className="skeleton-card" key={n}><div/></div>)}</div>:visible.length?<div className="room-grid">{visible.map((room,index)=><article className="room-card" key={room.id}><button className="room-image-button" onClick={()=>setSelected(room)} aria-label={"View "+room.hotel}><div className="room-image-wrap"><img src={room.image_url} alt={room.style+" at "+room.hotel}/><span className="room-tag">{room.style}</span><span className="image-index">0{index+1} / 0{visible.length}</span></div></button><div className="room-info"><div className="room-meta"><span><MapPin size={13}/>{room.hotel}</span><span className="rating"><Star size={13} fill="currentColor"/> Haven stay</span></div><h3>{room.style} room <span>· {room.room_number}</span></h3><div className="amenities">{room.amenities.map(a=><span key={a}>{a}</span>)}</div><div className="room-footer"><div><strong>{money(room.price_per_night)}</strong><small> / night</small></div><button onClick={()=>{setSelected(room);setBookingResult(null);setBookingOpen(false);}}>Details <ArrowRight size={15}/></button><button className="book-button" onClick={()=>openBooking(room)}>Book <ArrowRight size={15}/></button></div></div></article>)}</div>:<div className="state-panel"><h3>No rooms match those filters.</h3><p>Change your search or clear the filters to see all available rooms.</p><button className="outline-button" onClick={()=>{setQuery("");setFilter("all");setCheckIn("");setCheckOut("");void loadRooms();}}>Clear search</button></div>}</section>
+  <section className="voyage-band" id="voyage"><div className="voyage-orbit"><div className="orbit-ring ring-one"/><div className="orbit-ring ring-two"/><div className="orbit-core"><Sparkles size={27}/></div></div><div className="voyage-copy"><div className="eyebrow light"><span/> YOUR PERSONAL TRAVEL CONCIERGE</div><h2>Meet <em>Voyage AI.</em></h2><p>Ask about rooms, compare stays, get booking guidance, or plan the trip around your stay. Your concierge is one message away.</p><button className="voyage-link" onClick={()=>setChatOpen(true)}>Chat with Voyage <MessageCircle size={16}/></button></div></section>
+  <section className="experience-strip" id="experience"><div><span className="strip-number">01</span><ShieldCheck/><h3>Secure reservations</h3><p>Booking requests are checked against room availability before confirmation.</p></div><div><span className="strip-number">02</span><Waves/><h3>Thoughtful stays</h3><p>Compare room styles, amenities and clear nightly prices.</p></div><div><span className="strip-number">03</span><Sparkles/><h3>AI travel concierge</h3><p>Get conversational help planning a smoother journey.</p></div></section>
+  <footer className="footer"><a className="brand footer-brand" href="#"><span className="brand-mark"><Hotel size={18}/></span><span>haven<span className="brand-dot">.</span></span></a><button onClick={()=>setLookupOpen(true)}>Manage a booking</button><button onClick={()=>setStaffOpen(true)}>Staff portal</button><span>© {new Date().getFullYear()} Haven Hospitality</span></footer>
+  <div className="build-note">Live inventory · Secure booking requests · Voyage AI concierge</div>
 
-export default function Home() {
-  const [rooms, setRooms] = useState<Room[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
-  const [activeFilter, setActiveFilter] = useState("all");
-  const [checkIn, setCheckIn] = useState("");
-  const [checkOut, setCheckOut] = useState("");
-  const [favorites, setFavorites] = useState<number[]>([]);
-  const [mobileMenu, setMobileMenu] = useState(false);
-  const [notice, setNotice] = useState("");
-
-  async function loadRooms(params?: { q?: string; style?: string; check_in?: string; check_out?: string }) {
-    setLoading(true);
-    setError("");
-    const search = new URLSearchParams();
-    if (params?.q) search.set("q", params.q);
-    if (params?.style) search.set("style", params.style);
-    if (params?.check_in) search.set("check_in", params.check_in);
-    if (params?.check_out) search.set("check_out", params.check_out);
-    try {
-      const response = await fetch(`/api/catalog?${search.toString()}`, { cache: "no-store" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not load rooms.");
-      setRooms(data.rooms || []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-      setRooms([]);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => { void loadRooms(); }, []);
-
-  const visibleRooms = useMemo(
-    () => rooms.filter((room) => activeFilter === "all" || room.style_key === activeFilter),
-    [rooms, activeFilter],
-  );
-
-  function searchStays(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if ((checkIn && !checkOut) || (!checkIn && checkOut)) {
-      setNotice("Choose both check-in and check-out dates to check availability.");
-      return;
-    }
-    if (checkIn && checkOut && checkOut <= checkIn) {
-      setNotice("Check-out must be after check-in.");
-      return;
-    }
-    setNotice("");
-    void loadRooms({ q: query, style: activeFilter === "all" ? undefined : activeFilter, check_in: checkIn, check_out: checkOut });
-  }
-
-  function toggleFavorite(id: number) {
-    setFavorites((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
-  }
-
-  return (
-    <main>
-      <header className="topbar">
-        <a className="brand" href="#" aria-label="Haven home">
-          <span className="brand-mark"><Hotel size={19} strokeWidth={1.8} /></span>
-          <span>haven<span className="brand-dot">.</span></span>
-        </a>
-        <button className="mobile-toggle" onClick={() => setMobileMenu(!mobileMenu)} aria-label="Toggle navigation">
-          {mobileMenu ? <X /> : <Menu />}
-        </button>
-        <nav className={mobileMenu ? "nav-links nav-open" : "nav-links"}>
-          <a className="nav-active" href="#stays" onClick={() => setMobileMenu(false)}>Find a stay</a>
-          <a href="#experience" onClick={() => setMobileMenu(false)}>Experiences</a>
-          <a href="#voyage" onClick={() => setMobileMenu(false)}>Voyage AI</a>
-        </nav>
-        <div className="top-actions">
-          <a className="text-link" href="#manage">Manage booking</a>
-          <a className="sign-in" href="#manage">Sign in <ArrowRight size={15} /></a>
-        </div>
-      </header>
-
-      <section className="hero">
-        <div className="hero-image" />
-        <div className="hero-shade" />
-        <div className="hero-content">
-          <div className="eyebrow light"><span /> STAYS THAT STAY WITH YOU</div>
-          <h1>Find your place<br /><em>in the world.</em></h1>
-          <p>Thoughtful stays. Unforgettable journeys. Every detail, a little more considered.</p>
-          <a href="#stays" className="hero-link">Explore stays <ArrowRight size={16} /></a>
-        </div>
-        <div className="hero-note"><span>01 / 03</span><i /> Curated stays, considered travel</div>
-      </section>
-
-      <section className="search-wrap" id="stays">
-        <form className="search-panel" onSubmit={searchStays}>
-          <label className="search-field destination-field">
-            <span>DESTINATION OR PROPERTY</span>
-            <div><MapPin size={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Where would you like to go?" /></div>
-          </label>
-          <label className="search-field">
-            <span>CHECK IN</span>
-            <div><CalendarDays size={17} /><input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></div>
-          </label>
-          <label className="search-field">
-            <span>CHECK OUT</span>
-            <div><CalendarDays size={17} /><input type="date" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} /></div>
-          </label>
-          <button className="search-button" type="submit"><Search size={18} /><span>Search stays</span></button>
-        </form>
-        {notice && <p className="inline-notice">{notice}</p>}
-      </section>
-
-      <section className="section collection-section">
-        <div className="section-heading">
-          <div><div className="eyebrow"><span /> THE HAVEN COLLECTION</div><h2>Stay somewhere <em>special.</em></h2></div>
-          <p>Spaces with character, comfort with intention, and room to make the trip your own.</p>
-        </div>
-        <div className="collection-toolbar">
-          <div className="filter-list" role="group" aria-label="Filter rooms">
-            {filters.map((filter) => (
-              <button key={filter.value} className={activeFilter === filter.value ? "filter-chip selected" : "filter-chip"} onClick={() => {
-                setActiveFilter(filter.value);
-                void loadRooms({ q: query, style: filter.value === "all" ? undefined : filter.value, check_in: checkIn, check_out: checkOut });
-              }}>{filter.label}</button>
-            ))}
-          </div>
-          <span className="result-count">{loading ? "Finding stays…" : `${visibleRooms.length} spaces to explore`}</span>
-        </div>
-
-        {error ? (
-          <div className="state-panel error-panel"><div className="state-icon"><ShieldCheck /></div><h3>We couldn't reach the room catalogue.</h3><p>{error}</p><button className="outline-button" onClick={() => void loadRooms()}>Try again <ArrowRight size={15} /></button></div>
-        ) : loading ? (
-          <div className="room-grid">{[1, 2, 3].map((n) => <div className="skeleton-card" key={n}><div /><span /><i /></div>)}</div>
-        ) : visibleRooms.length ? (
-          <div className="room-grid">
-            {visibleRooms.map((room, index) => (
-              <article className="room-card" key={room.id}>
-                <div className="room-image-wrap">
-                  <img src={room.image_url} alt={`${room.style} room at ${room.hotel}`} />
-                  <span className="room-tag">{room.style}</span>
-                  <button className={favorites.includes(room.id) ? "favorite-button favorited" : "favorite-button"} onClick={() => toggleFavorite(room.id)} aria-label="Save room">
-                    <Heart size={18} fill={favorites.includes(room.id) ? "currentColor" : "none"} />
-                  </button>
-                  <span className="image-index">0{index + 1} / 0{visibleRooms.length}</span>
-                </div>
-                <div className="room-info">
-                  <div className="room-meta"><span><MapPin size={13} /> {room.hotel}</span><span className="rating"><Star size={13} fill="currentColor" /> Curated</span></div>
-                  <h3>{room.style} room <span>· {room.room_number}</span></h3>
-                  <div className="amenities">{room.amenities.slice(0, 3).map((amenity) => <span key={amenity}>{amenity}</span>)}</div>
-                  <div className="room-footer"><div><strong>{money(room.price_per_night)}</strong><small> / night</small></div><button onClick={() => setNotice(`Room ${room.room_number} is in your shortlist. Booking checkout is the next feature being connected.`)}>View stay <ArrowRight size={15} /></button></div>
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div className="state-panel"><div className="state-icon"><Compass /></div><h3>No stays match just yet.</h3><p>Try another search, or add sample inventory to your local database to see the collection come alive.</p><button className="outline-button" onClick={() => { setQuery(""); setActiveFilter("all"); setCheckIn(""); setCheckOut(""); void loadRooms(); }}>Clear filters <X size={15} /></button></div>
-        )}
-      </section>
-
-      <section className="voyage-band" id="voyage">
-        <div className="voyage-orbit"><div className="orbit-ring ring-one" /><div className="orbit-ring ring-two" /><div className="orbit-core"><Sparkles size={27} /></div><span className="orbit-star star-a">✦</span><span className="orbit-star star-b">✧</span></div>
-        <div className="voyage-copy"><div className="eyebrow light"><span /> YOUR PERSONAL TRAVEL CONCIERGE</div><h2>Meet <em>Voyage AI.</em></h2><p>Big trip energy, minus the planning spiral. Your intelligent travel companion is being connected to real hotel inventory and trusted travel data.</p><a href="mailto:hello@haven.example" className="voyage-link">Discover the experience <ArrowRight size={16} /></a></div>
-        <div className="voyage-side-note"><Sparkles size={16} /> PERSONALIZED TRAVEL, COMING INTO FOCUS</div>
-      </section>
-
-      <section className="experience-strip" id="experience">
-        <div><span className="strip-number">01</span><ShieldCheck /><h3>Considered comfort</h3><p>Every stay selected for the details that make a difference.</p></div>
-        <div><span className="strip-number">02</span><Waves /><h3>Local by nature</h3><p>Find the feeling of a place, not just an address.</p></div>
-        <div><span className="strip-number">03</span><Sparkles /><h3>Travel, made personal</h3><p>A more thoughtful way to plan the moments in between.</p></div>
-      </section>
-
-      <footer className="footer" id="manage">
-        <a className="brand footer-brand" href="#"><span className="brand-mark"><Hotel size={18} /></span><span>haven<span className="brand-dot">.</span></span></a>
-        <span>Stay curious. Go somewhere.</span>
-        <span>© {new Date().getFullYear()} Haven Hospitality</span>
-      </footer>
-      <div className="build-note">Live room catalogue · Powered by your Django database</div>
-    </main>
-  );
+  {selected&&!bookingOpen&&<div className="modal-backdrop" onClick={()=>setSelected(null)}><section className="detail-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setSelected(null)}><X/></button><img className="detail-image" src={selected.image_url} alt={selected.hotel}/><div className="detail-body"><span className="eyebrow"><span/> ROOM DETAILS</span><h2>{selected.hotel}</h2><h3>{selected.style} · Room {selected.room_number}</h3><p>A comfortable private stay with the amenities listed below. Choose your dates to check availability and submit a reservation request.</p><div className="amenities detail-amenities">{selected.amenities.map(a=><span key={a}>{a}</span>)}</div><div className="detail-price">{money(selected.price_per_night)} <small>/ night</small></div><button className="primary-wide" onClick={()=>openBooking(selected)}>Choose dates & book <ArrowRight size={17}/></button></div></section></div>}
+  {bookingOpen&&selected&&<div className="modal-backdrop" onClick={()=>!bookingBusy&&setBookingOpen(false)}><section className="form-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setBookingOpen(false)}><X/></button>{bookingResult?<div className="success-content"><div className="success-icon"><Check/></div><span className="eyebrow"><span/> REQUEST RECEIVED</span><h2>Your stay is in motion.</h2><p>Your reservation request has been saved. Keep this reference to look it up later.</p><div className="reference-code">{bookingResult.reservation_number}</div><div className="summary-row"><span>{bookingResult.hotel} · {bookingResult.room}</span><strong>{money(bookingResult.total)}</strong></div><div className="summary-row"><span>{bookingResult.check_in} to {bookingResult.check_out}</span><span>{bookingResult.nights} nights</span></div><button className="primary-wide" onClick={()=>{setBookingOpen(false);setLookupOpen(true);setLookupCode(bookingResult.reservation_number);setLookupEmail(guest.email);}}>View reservation <ArrowRight size={17}/></button></div>:<><span className="eyebrow"><span/> RESERVE YOUR STAY</span><h2>{selected.hotel}</h2><p className="modal-subtitle">{selected.style} · {selected.room_number} · <strong>{money(selected.price_per_night)}</strong> / night</p><form className="booking-form" onSubmit={submitBooking}><label>Check-in<input required type="date" min={today} value={checkIn} onChange={e=>setCheckIn(e.target.value)}/></label><label>Check-out<input required type="date" min={checkIn||today} value={checkOut} onChange={e=>setCheckOut(e.target.value)}/></label><label>Full name<input required maxLength={64} value={guest.name} onChange={e=>setGuest({...guest,name:e.target.value})} placeholder="Your name"/></label><label>Email address<input required type="email" value={guest.email} onChange={e=>setGuest({...guest,email:e.target.value})} placeholder="you@example.com"/></label><label className="full-field">Phone number<input required type="tel" value={guest.phone} onChange={e=>setGuest({...guest,phone:e.target.value})} placeholder="Contact number"/></label>{bookingError&&<p className="form-error full-field">{bookingError}</p>}<button className="primary-wide full-field" disabled={bookingBusy}>{bookingBusy?"Checking availability…":"Request reservation"} <ArrowRight size={17}/></button><small className="full-field">No payment is collected online. Your request is recorded as pending staff confirmation.</small></form></>}</section></div>}
+  {lookupOpen&&<div className="modal-backdrop" onClick={()=>setLookupOpen(false)}><section className="form-modal compact-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setLookupOpen(false)}><X/></button><span className="eyebrow"><span/> YOUR RESERVATION</span><h2>Find your booking.</h2><form className="booking-form one-column" onSubmit={lookup}><label>Reservation reference<input required value={lookupCode} onChange={e=>setLookupCode(e.target.value)} placeholder="HAV-XXXXXXXXXX"/></label><label>Booking email<input required type="email" value={lookupEmail} onChange={e=>setLookupEmail(e.target.value)} placeholder="you@example.com"/></label>{lookupError&&<p className="form-error">{lookupError}</p>}<button className="primary-wide">Find reservation <Search size={16}/></button></form>{lookupResult&&<div className="lookup-result"><div className="reference-code">{lookupResult.reservation_number}</div><strong>{lookupResult.guest}</strong><span className="status-pill">{lookupResult.status}</span>{lookupResult.stays.map((s:any,i:number)=><div className="summary-row" key={i}><span>{s.hotel} · {s.room}<br/>{s.check_in} to {s.check_out}</span><strong>{money(s.total)}</strong></div>)}</div>}</section></div>}
+  {chatOpen&&<section className="chat-panel" role="dialog" aria-label="Voyage AI chat"><header className="chat-header"><div className="chat-avatar"><Sparkles/></div><div><strong>Voyage AI</strong><small>Haven travel concierge</small></div><span className="online-dot"/><button onClick={()=>setChatOpen(false)} aria-label="Close chat"><X/></button></header><div className="chat-messages">{chatMessages.map((m,i)=><div key={i} className={"chat-message "+m.role}>{m.content}</div>)}{chatBusy&&<div className="chat-message assistant typing">Voyage is thinking…</div>}</div><div className="chat-suggestions">{["Show me room options","How do I book?","Help plan a weekend"].map(s=><button key={s} onClick={()=>void sendChat(s)}>{s}</button>)}</div><form className="chat-compose" onSubmit={e=>{e.preventDefault();void sendChat();}}><input value={chatInput} onChange={e=>setChatInput(e.target.value)} placeholder="Ask Voyage anything…"/><button disabled={chatBusy||!chatInput.trim()} aria-label="Send message"><Send size={17}/></button></form></section>}
+  {!chatOpen&&<button className="chat-launcher" onClick={()=>setChatOpen(true)} aria-label="Open Voyage AI"><MessageCircle/><span>Chat with Voyage</span><i/></button>}
+  {staffOpen&&<div className="modal-backdrop staff-backdrop" onClick={()=>setStaffOpen(false)}><section className="staff-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setStaffOpen(false)}><X/></button>{dashboard?<><div className="staff-heading"><div><span className="eyebrow"><span/> HAVEN OPERATIONS</span><h2>Good to see you, {staffName}.</h2></div><button className="outline-button" onClick={()=>void loadDashboard()}><RefreshCw size={15}/> Refresh</button></div><div className="stat-grid">{Object.entries(dashboard.stats).map(([k,v]:any)=><div className="stat-card" key={k}><span>{k}</span><strong>{v}</strong></div>)}</div><h3 className="table-title">Recent reservations</h3><div className="table-scroll"><table><thead><tr><th>Reference / guest</th><th>Stay</th><th>Dates</th><th>Total</th><th>Status</th></tr></thead><tbody>{dashboard.bookings.map((b:any)=><tr key={b.reference}><td><strong>{b.reference}</strong><small>{b.guest}<br/>{b.email}</small></td><td>{b.hotel}<small>{b.room}</small></td><td>{b.check_in}<small>to {b.check_out}</small></td><td>{money(b.total)}</td><td><select value={b.status} onChange={e=>void changeStatus(b.reference,e.target.value)}>{["requested","pending","confirmed","checked-in","checked-out","canceled"].map(s=><option key={s}>{s}</option>)}</select></td></tr>)}</tbody></table></div><h3 className="table-title">Room inventory</h3><div className="inventory-list">{dashboard.rooms.map((r:Room)=><div key={r.id}><span>{r.hotel} · {r.room_number}</span><strong>{r.style}</strong><b>{money(r.price_per_night)}</b></div>)}</div></>:<><span className="eyebrow"><span/> TEAM ACCESS</span><h2>Haven staff portal.</h2><p>Sign in with your Django staff account to manage reservations and monitor inventory.</p><form className="booking-form one-column" onSubmit={staffLogin}><label>Staff email<input type="email" required value={staffEmail} onChange={e=>setStaffEmail(e.target.value)}/></label><label>Password<input type="password" required value={staffPassword} onChange={e=>setStaffPassword(e.target.value)}/></label>{staffError&&<p className="form-error">{staffError}</p>}<button className="primary-wide" disabled={staffBusy}>{staffBusy?"Signing in…":"Sign in to operations"} <LogIn size={16}/></button></form></>}</section></div>}
+ </main>;
 }
