@@ -97,15 +97,15 @@ def _send_login_notification(user, role):
     signed_in_at = timezone.localtime().strftime("%d %B %Y at %I:%M %p %Z")
     subject = "A successful sign-in to your Sunset Point Hotel account"
     text_body = (
-        f"Hello {name},\\n\\n"
-        "We're pleased to let you know that your Sunset Point Hotel account was signed in successfully.\\n\\n"
-        f"Account: {recipient}\\n"
-        f"Account type: {role.title()}\\n"
-        f"Sign-in time: {signed_in_at}\\n\\n"
+        f"Hello {name},\n\n"
+        "We're pleased to let you know that your Sunset Point Hotel account was signed in successfully.\n\n"
+        f"Account: {recipient}\n"
+        f"Account type: {role.title()}\n"
+        f"Sign-in time: {signed_in_at}\n\n"
         "If this was you, no action is needed. If you don't recognise this activity, "
-        "please contact the hotel team and change your account password.\\n\\n"
-        "Thank you for choosing Sunset Point Hotel.\\n"
-        "Warm regards,\\nSunset Point Hotel Team"
+        "please contact the hotel team and change your account password.\n\n"
+        "Thank you for choosing Sunset Point Hotel.\n"
+        "Warm regards,\nSunset Point Hotel Team"
     )
     html_body = f"""
     <div style="margin:0;background:#f3f1e9;padding:36px 14px;font-family:Arial,sans-serif;color:#243b32">
