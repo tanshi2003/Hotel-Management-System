@@ -177,8 +177,7 @@ def assistant_chat(request):
         )
         response.raise_for_status()
         parts = response.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
-        reply = "
-".join(part.get("text", "") for part in parts).strip()
+        reply = "\n".join(part.get("text", "") for part in parts).strip()
         if not reply: raise ValueError("Empty response")
         return JsonResponse({"reply": reply})
     except Exception:
