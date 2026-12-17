@@ -8,17 +8,17 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         properties = [
             ("The Aster Grand", [
-                ("AG-101", "delux", 6800, True, True, True, True),
-                ("AG-204", "standard", 4200, True, True, False, True),
-                ("AG-305", "family", 9200, True, True, True, True),
+                ("AG-101", "delux", 3499, True, True, True, True),
+                ("AG-204", "standard", 2499, True, True, False, True),
+                ("AG-305", "family", 4999, True, True, True, True),
             ]),
             ("Solstice Retreat", [
-                ("SR-110", "business", 7600, True, True, False, True),
-                ("SR-212", "delux", 6400, True, True, True, True),
+                ("SR-110", "business", 3999, True, True, False, True),
+                ("SR-212", "delux", 3699, True, True, True, True),
             ]),
             ("The Meridian House", [
-                ("MH-008", "standard", 3900, True, False, False, True),
-                ("MH-016", "family", 8500, True, True, True, True),
+                ("MH-008", "standard", 2299, True, False, False, True),
+                ("MH-016", "family", 4799, True, True, True, True),
             ]),
         ]
 
