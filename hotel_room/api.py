@@ -14,7 +14,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from .models import Hotel, Room
 from room_booking.models import Booking, BookingHistory
@@ -216,6 +216,72 @@ def customer_bookings(request):
     return JsonResponse({"bookings": rows})
 
 
+@require_GET
+def customer_profile(request):
+    user = _api_user(request)
+    if not user or not user.is_guest or not user.person_id:
+        return JsonResponse({"error": "Customer sign-in required."}, status=401)
+    person = user.person
+    address = getattr(person, "address", None)
+    return JsonResponse({
+        "name": person.name, "email": user.email, "phone": person.phone,
+        "city": address.city if address else "", "country": address.country if address else "",
+        "zip_code": str(address.zip_code) if address else "",
+    })
+
+
+@csrf_exempt
+@require_POST
+def customer_update_profile(request):
+    user = _api_user(request)
+    if not user or not user.is_guest or not user.person_id:
+        return JsonResponse({"error": "Customer sign-in required."}, status=401)
+    data = _body(request) or {}
+    name = str(data.get("name", "")).strip()
+    email = str(data.get("email", "")).strip().lower()
+    phone = str(data.get("phone", "")).strip()
+    city = str(data.get("city", "")).strip()
+    country = str(data.get("country", "")).strip()
+    zip_code = str(data.get("zip_code", "")).strip()
+    if not name or len(name) > 64 or "@" not in email or len(phone) < 7 or len(phone) > 16:
+        return JsonResponse({"error": "Enter a valid name, email and phone number."}, status=400)
+    if get_user_model().objects.exclude(pk=user.pk).filter(email=email).exists() or Person.objects.exclude(pk=user.person_id).filter(email=email).exists():
+        return JsonResponse({"error": "That email address is already in use."}, status=409)
+    with transaction.atomic():
+        person = user.person
+        person.name, person.email, person.phone = name, email, phone
+        person.save(update_fields=["name", "email", "phone"])
+        if user.email != email:
+            user.email = email
+            user.save(update_fields=["email"])
+        if city or country or zip_code:
+            from user_profile.models import Address
+            if not city or not country or not zip_code.isdigit():
+                return JsonResponse({"error": "Enter city, country and a numeric postal code together."}, status=400)
+            Address.objects.update_or_create(person=person, defaults={"city": city, "country": country, "zip_code": int(zip_code)})
+        else:
+            from user_profile.models import Address
+            Address.objects.filter(person=person).delete()
+    return JsonResponse({"profile": {"name": name, "email": email, "phone": phone, "city": city, "country": country, "zip_code": zip_code}})
+
+
+@csrf_exempt
+@require_POST
+def customer_change_password(request):
+    user = _api_user(request)
+    if not user or not user.is_guest:
+        return JsonResponse({"error": "Customer sign-in required."}, status=401)
+    data = _body(request) or {}
+    current = str(data.get("current_password", ""))
+    new = str(data.get("new_password", ""))
+    if len(new) < 8:
+        return JsonResponse({"error": "Your new password must contain at least 8 characters."}, status=400)
+    if not user.check_password(current):
+        return JsonResponse({"error": "Your current password is incorrect."}, status=400)
+    user.set_password(new)
+    user.save(update_fields=["password"])
+    return JsonResponse({"updated": True})
+
 
 @csrf_exempt
 @require_POST
@@ -235,10 +301,28 @@ def admin_dashboard(request):
     if not user:
         return JsonResponse({"error": "Administrator access required."}, status=403)
     User = get_user_model()
-    return JsonResponse({"name": getattr(_person_for(user), "name", user.email),
-        "staff": list(User.objects.filter(is_staff=True).values("id", "email", "is_active", "is_admin", "is_manager", "is_receptionist")),
-        "stats": {"customers": User.objects.filter(is_guest=True).count(), "employees": User.objects.filter(is_staff=True).count(),
-                  "bookings": Booking.objects.count(), "rooms": Room.objects.count()}})
+    staff_rows = []
+    for employee in User.objects.filter(is_staff=True).select_related("person").order_by("email"):
+        staff_rows.append({"id": employee.pk, "name": employee.person.name if employee.person else "",
+            "email": employee.email, "phone": employee.person.phone if employee.person else "",
+            "role": employee.person.account_type if employee.person else "staff", "is_active": employee.is_active})
+    customer_rows = []
+    for customer in User.objects.filter(is_guest=True).select_related("person").order_by("email"):
+        customer_rows.append({"id": customer.pk, "name": customer.person.name if customer.person else "",
+            "email": customer.email, "phone": customer.person.phone if customer.person else "", "is_active": customer.is_active})
+    booking_rows = []
+    for booking in Booking.objects.select_related("person").prefetch_related("bookinghistory_set__room__hotel").order_by("-pk")[:250]:
+        stay = booking.bookinghistory_set.select_related("room__hotel").first()
+        booking_rows.append({"reference": booking.reservation_number, "guest": booking.person.name if booking.person else "Guest",
+            "email": booking.person.email if booking.person else "", "status": booking.booking_status,
+            "hotel": stay.room.hotel.name if stay and stay.room else "", "room": stay.room.room_number if stay and stay.room else "",
+            "check_in": stay.check_in.isoformat() if stay and stay.check_in else "",
+            "check_out": stay.check_out.isoformat() if stay and stay.check_out else "", "total": stay.total_price if stay else 0})
+    rooms = [_room(room) for room in Room.objects.select_related("hotel").order_by("hotel__name", "room_number")]
+    return JsonResponse({"name": getattr(_person_for(user), "name", user.email), "staff": staff_rows,
+        "customers": customer_rows, "bookings": booking_rows, "rooms": rooms,
+        "stats": {"customers": len(customer_rows), "employees": len(staff_rows),
+                  "bookings": Booking.objects.count(), "rooms": len(rooms)}})
 
 
 @csrf_exempt
@@ -261,6 +345,172 @@ def admin_create_employee(request):
         employee = User.objects.create_user(email=email, password=password, person=person, is_staff=True,
             is_manager=role == "manager", is_receptionist=role == "receptionist")
     return JsonResponse({"id": employee.pk, "email": employee.email, "role": role}, status=201)
+
+@csrf_exempt
+@require_POST
+def admin_create_customer(request):
+    if not _admin_user(request):
+        return JsonResponse({"error": "Administrator access required."}, status=403)
+    data = _body(request) or {}
+    name, email, phone = (str(data.get(k, "")).strip() for k in ("name", "email", "phone"))
+    email = email.lower()
+    password = str(data.get("password", ""))
+    if not name or len(name) > 64 or "@" not in email or len(phone) < 7 or len(phone) > 16 or len(password) < 8:
+        return JsonResponse({"error": "Provide a name, valid email and phone, and a password of at least 8 characters."}, status=400)
+    User = get_user_model()
+    if User.objects.filter(email=email).exists() or Person.objects.filter(email=email).exists():
+        return JsonResponse({"error": "An account with this email already exists."}, status=409)
+    with transaction.atomic():
+        person = Person.objects.create(name=name, email=email, phone=phone, account_type="guest")
+        customer = User.objects.create_user(email=email, password=password, person=person, is_guest=True)
+    return JsonResponse({"id": customer.pk, "name": name, "email": email}, status=201)
+
+
+@csrf_exempt
+@require_http_methods(["PATCH", "DELETE"])
+def admin_manage_employee(request, employee_id):
+    admin = _admin_user(request)
+    if not admin:
+        return JsonResponse({"error": "Administrator access required."}, status=403)
+    User = get_user_model()
+    employee = User.objects.filter(pk=employee_id, is_staff=True).select_related("person").first()
+    if not employee:
+        return JsonResponse({"error": "Employee not found."}, status=404)
+    if request.method == "DELETE":
+        if employee.pk == admin.pk or employee.is_superuser or employee.is_admin:
+            return JsonResponse({"error": "You cannot delete your own or another administrator account here."}, status=403)
+        employee.delete()
+        return JsonResponse({"deleted": True})
+    data = _body(request) or {}
+    person = employee.person
+    name, email, phone = str(data.get("name", "")).strip(), str(data.get("email", "")).strip().lower(), str(data.get("phone", "")).strip()
+    role = str(data.get("role", getattr(person, "account_type", "receptionist")))
+    if not name or "@" not in email or len(phone) < 7 or len(phone) > 16 or role not in ("manager", "receptionist"):
+        return JsonResponse({"error": "Enter valid employee details and role."}, status=400)
+    if User.objects.exclude(pk=employee.pk).filter(email=email).exists() or Person.objects.exclude(pk=person.pk if person else 0).filter(email=email).exists():
+        return JsonResponse({"error": "That email address is already in use."}, status=409)
+    if person:
+        person.name, person.email, person.phone, person.account_type = name, email, phone, role
+        person.save(update_fields=["name", "email", "phone", "account_type"])
+    employee.email = email
+    employee.is_manager, employee.is_receptionist = role == "manager", role == "receptionist"
+    if "is_active" in data: employee.is_active = bool(data["is_active"])
+    if data.get("password"):
+        if len(str(data["password"])) < 8: return JsonResponse({"error": "Password must contain at least 8 characters."}, status=400)
+        employee.set_password(str(data["password"]))
+    employee.save()
+    return JsonResponse({"updated": True})
+
+
+@csrf_exempt
+@require_http_methods(["PATCH", "DELETE"])
+def admin_manage_customer(request, customer_id):
+    if not _admin_user(request):
+        return JsonResponse({"error": "Administrator access required."}, status=403)
+    User = get_user_model()
+    customer = User.objects.filter(pk=customer_id, is_guest=True).select_related("person").first()
+    if not customer:
+        return JsonResponse({"error": "Customer not found."}, status=404)
+    if request.method == "DELETE":
+        customer.delete()
+        return JsonResponse({"deleted": True})
+    data = _body(request) or {}
+    person = customer.person
+    name, email, phone = str(data.get("name", "")).strip(), str(data.get("email", "")).strip().lower(), str(data.get("phone", "")).strip()
+    if not name or "@" not in email or len(phone) < 7 or len(phone) > 16:
+        return JsonResponse({"error": "Enter valid customer name, email and phone."}, status=400)
+    if User.objects.exclude(pk=customer.pk).filter(email=email).exists() or Person.objects.exclude(pk=person.pk if person else 0).filter(email=email).exists():
+        return JsonResponse({"error": "That email address is already in use."}, status=409)
+    if person:
+        person.name, person.email, person.phone = name, email, phone
+        person.save(update_fields=["name", "email", "phone"])
+    customer.email = email
+    if "is_active" in data: customer.is_active = bool(data["is_active"])
+    if data.get("password"):
+        if len(str(data["password"])) < 8: return JsonResponse({"error": "Password must contain at least 8 characters."}, status=400)
+        customer.set_password(str(data["password"]))
+    customer.save()
+    return JsonResponse({"updated": True})
+
+
+@csrf_exempt
+@require_POST
+def admin_create_room(request):
+    if not _admin_user(request):
+        return JsonResponse({"error": "Administrator access required."}, status=403)
+    data = _body(request) or {}
+    hotel_name, number = str(data.get("hotel", "")).strip(), str(data.get("room_number", "")).strip()
+    style = str(data.get("style", "standard")).strip()
+    try: price = int(data.get("price_per_night", 0))
+    except (TypeError, ValueError): price = 0
+    if not hotel_name or len(hotel_name) > 32 or not number or len(number) > 10 or style not in {"standard", "delux", "family", "business"} or price <= 0:
+        return JsonResponse({"error": "Enter a property, unique room number, room type and positive nightly rate."}, status=400)
+    if Room.objects.filter(room_number=number).exists():
+        return JsonResponse({"error": "That room number already exists."}, status=409)
+    hotel, _ = Hotel.objects.get_or_create(name=hotel_name)
+    room = Room.objects.create(hotel=hotel, room_number=number, style=style, booking_price=price,
+        is_wifi=bool(data.get("is_wifi")), is_ac=bool(data.get("is_ac")),
+        is_balcony=bool(data.get("is_balcony")), is_tv=bool(data.get("is_tv")))
+    return JsonResponse({"room": _room(room)}, status=201)
+
+
+@csrf_exempt
+@require_http_methods(["PATCH", "DELETE"])
+def admin_manage_room(request, room_id):
+    if not _admin_user(request):
+        return JsonResponse({"error": "Administrator access required."}, status=403)
+    from django.shortcuts import get_object_or_404
+    room = get_object_or_404(Room.objects.select_related("hotel"), pk=room_id)
+    if request.method == "DELETE":
+        if BookingHistory.objects.filter(room=room).exists():
+            return JsonResponse({"error": "This room has reservation history. Keep it for records and mark it unavailable in your operations process instead."}, status=409)
+        hotel = room.hotel
+        room.delete()
+        if not hotel.room_set.exists(): hotel.delete()
+        return JsonResponse({"deleted": True})
+    data = _body(request) or {}
+    hotel_name = str(data.get("hotel", room.hotel.name)).strip()
+    number = str(data.get("room_number", room.room_number)).strip()
+    style = str(data.get("style", room.style)).strip()
+    try: price = int(data.get("price_per_night", room.booking_price))
+    except (TypeError, ValueError): return JsonResponse({"error": "Enter a valid nightly rate."}, status=400)
+    if not hotel_name or len(hotel_name) > 32 or not number or len(number) > 10 or style not in {"standard", "delux", "family", "business"} or price <= 0:
+        return JsonResponse({"error": "Enter valid room details and a positive nightly rate."}, status=400)
+    if Room.objects.exclude(pk=room.pk).filter(room_number=number).exists():
+        return JsonResponse({"error": "That room number already exists."}, status=409)
+    old_hotel = room.hotel
+    hotel, _ = Hotel.objects.get_or_create(name=hotel_name)
+    room.hotel, room.room_number, room.style, room.booking_price = hotel, number, style, price
+    for field in ("is_wifi", "is_ac", "is_balcony", "is_tv"):
+        if field in data: setattr(room, field, bool(data[field]))
+    room.save()
+    if old_hotel.pk != hotel.pk and not old_hotel.room_set.exists(): old_hotel.delete()
+    return JsonResponse({"room": _room(room)})
+
+
+@csrf_exempt
+@require_http_methods(["PATCH", "DELETE"])
+def admin_manage_booking(request, reference):
+    if not _admin_user(request):
+        return JsonResponse({"error": "Administrator access required."}, status=403)
+    from django.shortcuts import get_object_or_404
+    booking = get_object_or_404(Booking, reservation_number=reference)
+    if request.method == "DELETE":
+        booking.delete()
+        return JsonResponse({"deleted": True})
+    data = _body(request) or {}
+    status = str(data.get("status", ""))
+    allowed = {"requested", "pending", "confirmed", "checked-in", "checked-out", "canceled", "abandoned"}
+    if status not in allowed:
+        return JsonResponse({"error": "Invalid booking status."}, status=400)
+    from room_booking.lifecycle import transition_booking
+    from django.core.exceptions import ValidationError
+    try:
+        transition_booking(booking, status, "admin")
+    except ValidationError:
+        return JsonResponse({"error": "That status change is not allowed from the current booking state."}, status=409)
+    return JsonResponse({"reference": reference, "status": booking.booking_status})
+
 
 def _room(room):
     return {
