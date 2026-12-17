@@ -302,7 +302,8 @@ def assistant_chat(request):
         return JsonResponse({"error": "Write a message (up to 4,000 characters)."}, status=400)
     from django.conf import settings
     api_key = getattr(settings, "TRAVEL_AI_API_KEY", "")
-    configured_model = getattr(settings, "TRAVEL_AI_MODEL", "gemini-2.5-flash-lite")\n    model = "gemini-2.5-flash-lite" if configured_model == "gemini-2.5-flash" else configured_model
+    configured_model = getattr(settings, "TRAVEL_AI_MODEL", "gemini-2.5-flash-lite")
+    model = "gemini-2.5-flash-lite" if configured_model == "gemini-2.5-flash" else configured_model
     if not api_key:
         return JsonResponse({"error": "Voyage AI is not configured yet. Add TRAVEL_AI_API_KEY to the backend environment."}, status=503)
     history = data.get("history", []) if isinstance(data, dict) else []
