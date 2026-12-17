@@ -1,4 +1,3 @@
-import re
 from django.conf import settings
 from django.http import HttpResponse
 
@@ -20,7 +19,7 @@ class FrontendCorsMiddleware:
         if origin in self.origins:
             response["Access-Control-Allow-Origin"] = origin
             response["Access-Control-Allow-Credentials"] = "true"
-            response["Access-Control-Allow-Headers"] = "Content-Type"
+            response["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
             response["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
             response["Vary"] = "Origin"
         return response
