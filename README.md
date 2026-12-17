@@ -1,70 +1,56 @@
-# Hotel Management System
+# Haven | Hotel & Travel Management Platform
 
-An evolving Django hotel and travel management platform. The existing application supports room discovery, guest accounts, wishlist-based reservations, booking history and management workflows. The feature branch also introduces **Voyage AI**, a guest-authenticated travel concierge foundation.
+Haven is being rebuilt as a full hotel and travel management product. The repository keeps its existing Django business domain while introducing a Next.js guest experience.
 
-## Current capabilities
+## Product architecture
 
-- Browse room categories and details
-- Check room availability for date ranges
-- Add rooms and optional services to a wishlist
-- Submit reservation requests and view reservation history
-- Guest registration, login and profile management
-- Role-aware hotel management and booking status transitions
-- Django admin for hotel operations
-- Voyage AI conversation API with persistent chat history (feature branch)
+- **Frontend:** Next.js 15, React 19, TypeScript
+- **Backend:** Django 5.2
+- **Database:** SQLite for local development; PostgreSQL is supported through `DATABASE_URL` and Neon is the planned hosted database
+- **AI:** Gemini-powered Voyage AI foundation in Django
+- **Authentication:** Django accounts currently exist; Auth.js integration is a planned frontend milestone
 
-## Technology
+## Run the Django backend
 
-- **Backend:** Python, Django 5.2
-- **Frontend:** Django templates, HTML, CSS, JavaScript, Bootstrap
-- **Database:** SQLite for local development; PostgreSQL supported through `DATABASE_URL`
-- **Deployment:** Gunicorn and WhiteNoise; Render configuration is included
-- **AI:** Gemini API through a server-side provider service (optional)
+From the repository root:
 
-## Run locally
-
-```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
+```powershell
+py -m venv venv
+.\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python manage.py migrate
+python manage.py seed_demo_data
 python manage.py runserver
 ```
 
-Open `http://127.0.0.1:8000/`.
+Django runs at http://127.0.0.1:8000.
 
-## Voyage AI setup (feature branch)
+## Run the Next.js frontend
 
-Set these environment variables on the Django backend:
+Open a second terminal:
 
-```env
-TRAVEL_AI_PROVIDER=gemini
-TRAVEL_AI_API_KEY=your_gemini_api_key
-TRAVEL_AI_MODEL=gemini-2.5-flash
+```powershell
+cd frontend
+npm install
+npm run dev
 ```
 
-Never expose the provider key in browser JavaScript, templates, or a public repository. For API routes and limitations, see [travel_assistant/README.md](travel_assistant/README.md).
+Open http://localhost:3000.
 
-API routes (authenticated session required):
+The Next.js route at `/api/catalog` proxies requests to Django, so the browser does not need cross-origin API access. Set `DJANGO_API_URL` when the backend is not running at `http://127.0.0.1:8000`.
 
-- `GET/POST /api/travel/conversations/`
-- `GET /api/travel/conversations/<uuid>/messages/`
-- `POST /api/travel/conversations/<uuid>/chat/`
+## Current working functionality
 
-Voyage AI currently drafts travel plans using guest-provided context. It does not yet query live maps, weather, attraction availability, inventory or rates and cannot create or confirm bookings. Those integrations must be connected to trusted services before the assistant can make live claims or perform booking actions.
+- Responsive guest-facing Haven landing and room discovery experience
+- Room catalogue is loaded from Django's database, not hardcoded in the frontend
+- Search by hotel name and room style
+- Filter by room category
+- Date-range availability filtering against active booking records
+- Local shortlist/favourites
+- A management command to create sample local inventory
 
-## GitHub Pages
+Sample inventory is development data, not real hotel inventory. The booking checkout, payment processing, Auth.js sign-in, management dashboard APIs, and live Voyage AI user interface are subsequent implementation milestones. The AI backend foundation already exists under `travel_assistant/`.
 
-GitHub Pages publishes only the static showcase in `docs/`. It cannot run Django, authentication, database-backed availability, payments or the AI backend. The live application requires a running Django service and database.
+## Existing Django application
 
-## Project structure
-
-- `hotel_managemen_system/`: Django settings and URL configuration
-- `hotel_room/`: hotels, room catalog and availability checks
-- `room_booking/`: wishlist, bookings and booking lifecycle
-- `user_profile/`: accounts, guests and profiles
-- `management/`: hotel operations dashboard and status transitions
-- `travel_assistant/`: Voyage AI conversations, itineraries and provider integration
-- `templates/` and `static/`: server-rendered interface and assets
-- `docs/`: static GitHub Pages showcase
+The existing apps remain in place: `hotel_room`, `room_booking`, `user_profile`, `management`, and `travel_assistant`. The original Django templates remain available while the new frontend is developed.
