@@ -314,6 +314,12 @@ def assistant_chat(request):
             contents.append({"role": "user" if item["role"] == "user" else "model", "parts": [{"text": item["content"][:900]}]})
     contents.append({"role": "user", "parts": [{"text": message}]})
     inventory = list(Room.objects.select_related("hotel").values("hotel__name", "room_number", "style", "booking_price")[:60])
+    question = message.lower()
+    if any(word in question for word in ("price", "pricing", "how much", "room options", "show me rooms", "available rooms")):
+        lines = [f"- **{row['hotel__name']}**, {row['style']} room: ₹{row['booking_price']:,} per night" for row in inventory[:8]]
+        return JsonResponse({"reply": "Here are the current sample stays and nightly rates:\n" + "\n".join(lines) + "\n\nChoose a room to view its details and check your dates. Availability is confirmed during booking."})
+    if any(word in question for word in ("how do i book", "how to book", "booking process", "reserve a room", "make a booking")):
+        return JsonResponse({"reply": "**Booking a Haven stay**\n1. Browse the room collection.\n2. Open a room and choose your check-in and check-out dates.\n3. Enter your guest details and submit the reservation request.\n4. Save your reference to look up the request later.\n\nA submitted request is not a confirmed booking until the hotel team updates its status."})
     prompt = (
         "You are Voyage, Haven hotel's friendly travel and booking concierge. Answer clearly, warmly, and concisely. "
         "Format answers for easy scanning: use **bold** for important names, prices, dates and next steps; use short headings and bullet lists for multiple options. "
