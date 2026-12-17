@@ -131,6 +131,10 @@ def _send_login_notification(user, role):
       </div>
     </div>
     """
+    if settings.EMAIL_BACKEND.endswith("console.EmailBackend"):
+        logger.warning("SMTP is not configured; sign-in email for %s was not delivered.", recipient)
+        return False
+
     try:
         message = EmailMultiAlternatives(
             subject=subject,
