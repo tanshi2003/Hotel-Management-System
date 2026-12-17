@@ -47,10 +47,12 @@ export async function POST(request: NextRequest) {
 
   const admin = createAdminClient();
   const { data: room, error: roomError } = await admin.from("rooms")
-    .select("id,is_active,room_type:room_types(max_guests,base_nightly_rate,currency)")
+    .select("id,is_active,room_type:room_types(max_guests,base_nightly_rate,currency),hotel:hotels(is_published)")
     .eq("id", roomId).eq("is_active", true).maybeSingle();
   if (roomError || !room) return NextResponse.json({ error: "This room is not available for booking." }, { status: 404 });
   const roomType = room.room_type as unknown as { max_guests: number; base_nightly_rate: number; currency: string } | null;
+  const hotel = room.hotel as unknown as { is_published: boolean } | null;
+  if (!hotel?.is_published) return NextResponse.json({ error: "This hotel is not accepting reservations." }, { status: 404 });
   if (!roomType || Number(guests) > roomType.max_guests) return NextResponse.json({ error: "Guest count exceeds this room's capacity." }, { status: 400 });
 
   // Expired holds no longer block the room. The exclusion constraint remains the
