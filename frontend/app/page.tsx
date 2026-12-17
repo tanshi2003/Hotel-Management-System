@@ -4,7 +4,8 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ArrowRight, CalendarDays, Check, ChevronDown, Compass, Heart, Hotel, MapPin, Menu, MessageCircle, Search, Send, ShieldCheck, Sparkles, Star, Waves, X, BedDouble, UserRound, ClipboardList, LogIn, LogOut, RefreshCw } from "lucide-react";
 
 type Room = { id:number; hotel:string; hotel_id:number; room_number:string; style:string; style_key:string; price_per_night:number; amenities:string[]; image_url:string; images?:{url:string;label:string}[] };
-type ChatAction = { label:string; kind:"rooms"|"booking"|"lookup"|"account" };\ntype ChatMessage = { role:"assistant"|"user"; content:string; actions?:ChatAction[] };
+type ChatAction = { label:string; kind:"rooms"|"booking"|"lookup"|"account" };
+type ChatMessage = { role:"assistant"|"user"; content:string; actions?:ChatAction[] };
 type BookingResult = { reservation_number:string; status:string; guest:string; hotel:string; room:string; check_in:string; check_out:string; nights:number; total:number };
 const API = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/$/,"");
 const money = (n:number) => new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0}).format(n);
