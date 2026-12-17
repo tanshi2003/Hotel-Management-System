@@ -3,7 +3,8 @@ import logging
 from datetime import date
 from uuid import uuid4
 
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate
+from django.conf import settings
 from django.core import signing
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -33,6 +34,112 @@ def _body(request):
     except (ValueError, UnicodeDecodeError):
         return None
 
+
+
+def _api_user(request):
+    header = request.headers.get("Authorization", "")
+    if not header.startswith("Bearer "):
+        return None
+    try:
+        payload = signing.loads(header[7:].strip(), salt="haven.api.auth", max_age=43200)
+        return get_user_model().objects.select_related("person").get(pk=payload.get("uid"), is_active=True)
+    except Exception:
+        return None
+
+
+def _issue_token(user):
+    return signing.dumps({"uid": user.pk}, salt="haven.api.auth")
+
+
+def _staff_user(request):
+    user = _api_user(request)
+    role = getattr(getattr(user, "person", None), "account_type", "") if user else ""
+    return user if user and (user.is_superuser or user.is_admin or role in ("admin", "manager", "receptionist")) else None
+
+
+def _admin_user(request):
+    user = _api_user(request)
+    role = getattr(getattr(user, "person", None), "account_type", "") if user else ""
+    return user if user and (user.is_superuser or user.is_admin or role == "admin") else None
+
+
+@csrf_exempt
+@require_POST
+def customer_register(request):
+    data = _body(request) or {}
+    name = str(data.get("name", "")).strip()
+    email = str(data.get("email", "")).strip().lower()
+    phone = str(data.get("phone", "")).strip()
+    password = str(data.get("password", ""))
+    if not name or len(name) > 64 or "@" not in email or len(phone) < 7 or len(phone) > 16 or len(password) < 8:
+        return JsonResponse({"error": "Enter your name, valid email, phone, and a password with at least 8 characters."}, status=400)
+    User = get_user_model()
+    if User.objects.filter(email=email).exists() or Person.objects.filter(email=email).exists():
+        return JsonResponse({"error": "An account with this email already exists. Please sign in."}, status=409)
+    with transaction.atomic():
+        person = Person.objects.create(name=name, email=email, phone=phone, account_type="guest")
+        user = User.objects.create_user(email=email, password=password, person=person, is_guest=True)
+    return JsonResponse({"token": _issue_token(user), "name": name, "email": email, "role": "customer"}, status=201)
+
+
+@csrf_exempt
+@require_POST
+def customer_login(request):
+    data = _body(request) or {}
+    email = str(data.get("email", "")).strip().lower()
+    user = authenticate(request, email=email, password=data.get("password", ""))
+    if not user or not user.is_active or not user.is_guest:
+        return JsonResponse({"error": "Invalid customer credentials."}, status=401)
+    return JsonResponse({"token": _issue_token(user), "name": getattr(user.person, "name", user.email), "email": user.email, "role": "customer"})
+
+
+@require_GET
+def customer_bookings(request):
+    user = _api_user(request)
+    if not user or not user.person_id or not user.is_guest:
+        return JsonResponse({"error": "Customer sign-in required."}, status=401)
+    bookings = Booking.objects.filter(person_id=user.person_id).prefetch_related("bookinghistory_set__room__hotel").order_by("-pk")
+    rows = []
+    for booking in bookings:
+        for stay in booking.bookinghistory_set.select_related("room__hotel"):
+            rows.append({"reference": booking.reservation_number, "status": booking.booking_status,
+                "hotel": stay.room.hotel.name if stay.room else "", "room": stay.room.room_number if stay.room else "",
+                "check_in": stay.check_in.isoformat(), "check_out": stay.check_out.isoformat(), "total": stay.total_price})
+    return JsonResponse({"bookings": rows})
+
+
+@require_GET
+def admin_dashboard(request):
+    user = _admin_user(request)
+    if not user:
+        return JsonResponse({"error": "Administrator access required."}, status=403)
+    User = get_user_model()
+    return JsonResponse({"name": getattr(getattr(user, "person", None), "name", user.email),
+        "staff": list(User.objects.filter(is_staff=True).values("id", "email", "is_active", "is_admin", "is_manager", "is_receptionist")),
+        "stats": {"customers": User.objects.filter(is_guest=True).count(), "employees": User.objects.filter(is_staff=True).count(),
+                  "bookings": Booking.objects.count(), "rooms": Room.objects.count()}})
+
+
+@csrf_exempt
+@require_POST
+def admin_create_employee(request):
+    user = _admin_user(request)
+    if not user:
+        return JsonResponse({"error": "Administrator access required."}, status=403)
+    data = _body(request) or {}
+    name, email, phone = (str(data.get(k, "")).strip() for k in ("name", "email", "phone"))
+    email = email.lower()
+    role, password = str(data.get("role", "receptionist")), str(data.get("password", ""))
+    if not name or "@" not in email or len(phone) < 7 or len(password) < 8 or role not in ("manager", "receptionist"):
+        return JsonResponse({"error": "Provide valid employee details, role and a password of at least 8 characters."}, status=400)
+    User = get_user_model()
+    if User.objects.filter(email=email).exists() or Person.objects.filter(email=email).exists():
+        return JsonResponse({"error": "An account with this email already exists."}, status=409)
+    with transaction.atomic():
+        person = Person.objects.create(name=name, email=email, phone=phone, account_type=role)
+        employee = User.objects.create_user(email=email, password=password, person=person, is_staff=True,
+            is_manager=role == "manager", is_receptionist=role == "receptionist")
+    return JsonResponse({"id": employee.pk, "email": employee.email, "role": role}, status=201)
 
 def _room(room):
     return {
@@ -79,12 +186,15 @@ def room_detail(request, room_id):
 @csrf_exempt
 @require_POST
 def create_booking(request):
+    user = _api_user(request)
+    if not user or not user.is_guest or not user.person_id:
+        return JsonResponse({"error": "Please sign in or create a customer account before booking."}, status=401)
     data = _body(request)
     if not data:
         return JsonResponse({"error": "Send valid booking details."}, status=400)
     room_id = data.get("room_id")
     check_in, check_out = parse_date(str(data.get("check_in", ""))), parse_date(str(data.get("check_out", "")))
-    name, email, phone = [str(data.get(k, "")).strip() for k in ("name", "email", "phone")]
+    name, email, phone = user.person.name, user.email, user.person.phone
     if not check_in or not check_out or check_out <= check_in or check_in < date.today():
         return JsonResponse({"error": "Choose valid future check-in and check-out dates."}, status=400)
     if not name or len(name) > 64 or "@" not in email or len(phone) < 7 or len(phone) > 16:
@@ -97,13 +207,7 @@ def create_booking(request):
                 reservation_number__booking_status__in=ACTIVE_STATUSES,
             ).exists():
                 return JsonResponse({"error": "This room is no longer available for those dates."}, status=409)
-            person, _ = Person.objects.get_or_create(
-                email=email, defaults={"name": name, "phone": phone, "account_type": "guest"}
-            )
-            changed = []
-            if person.name != name: person.name = name; changed.append("name")
-            if person.phone != phone: person.phone = phone; changed.append("phone")
-            if changed: person.save(update_fields=changed)
+            person = user.person
             nights = (check_out - check_in).days
             total = room.booking_price * nights
             booking = Booking.objects.create(
@@ -186,8 +290,9 @@ def assistant_chat(request):
 
 
 def _staff(request):
-    user = request.user
-    return user.is_authenticated and (user.is_staff or user.is_superuser or bool(getattr(getattr(user, "person", None), "account_type", "") in ("admin", "manager", "receptionist")))
+    user = _staff_user(request)
+    request.staff_user = user
+    return bool(user)
 
 
 @csrf_exempt
@@ -197,8 +302,9 @@ def staff_login(request):
     user = authenticate(request, username=data.get("email", ""), password=data.get("password", ""))
     if not user or not user.is_active or not (user.is_staff or user.is_superuser or getattr(getattr(user, "person", None), "account_type", "") in ("admin", "manager", "receptionist")):
         return JsonResponse({"error": "Invalid staff credentials or insufficient access."}, status=401)
-    login(request, user)
-    return JsonResponse({"authenticated": True, "name": getattr(getattr(user, "person", None), "name", user.email)})
+    return JsonResponse({"authenticated": True, "token": _issue_token(user),
+        "name": getattr(getattr(user, "person", None), "name", user.email),
+        "role": "admin" if (user.is_superuser or user.is_admin) else getattr(getattr(user, "person", None), "account_type", "employee")})
 
 
 @require_GET
