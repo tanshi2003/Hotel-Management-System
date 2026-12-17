@@ -24,19 +24,19 @@ const getChatActions = (prompt:string, reply:string):ChatAction[] => {
  return actions.filter((item,index)=>actions.findIndex(other=>other.kind===item.kind)===index).slice(0,3);
 };
 function formatChatText(content:string){
- return content.split("\\n").map((line,index)=>{
-  const heading=line.match(/^#{1,3}\\s+(.+)/);
-  const bullet=/^\\s*(?:[-*•])\\s+/.test(line);
-  const numbered=/^\\s*\\d+[.)]\\s+/.test(line);
-  const clean=line.replace(/^\\s*(?:[-*•]|\\d+[.)])\\s+/,"").replace(/^#{1,3}\\s+/,"");
-  const parts=clean.split(/(\\*\\*[^*]+\\*\\*)/g).filter(Boolean);
+ return content.split(/\r?\n/).map((line,index)=>{
+  const heading=line.match(/^#{1,3}\s+(.+)/);
+  const bullet=/^\s*(?:[-*•])\s+/.test(line);
+  const numbered=/^\s*\d+[.)]\s+/.test(line);
+  const clean=line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/,"").replace(/^#{1,3}\s+/,"");
+  const parts=clean.split(/(\*\*[^*]+\*\*)/g).filter(Boolean);
   return <div className={heading?"chat-line-heading":bullet||numbered?"chat-line-item":"chat-line"} key={index}>
-   {(bullet||numbered)&&<span className="chat-line-marker">{numbered?(line.match(/^\\s*(\\d+)/)?.[1]||"1")+".":"•"}</span>}
+   {(bullet||numbered)&&<span className="chat-line-marker">{numbered?(line.match(/^\s*(\d+)/)?.[1]||"1")+".":"•"}</span>}
    {parts.map((part,i)=>part.startsWith("**")&&part.endsWith("**")?<strong key={i}>{part.slice(2,-2)}</strong>:<span key={i}>{part}</span>)}
   </div>;
  });
 }
-\nexport default function Home(){
+export default function Home(){
  const [rooms,setRooms]=useState<Room[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
  const [query,setQuery]=useState(""),[filter,setFilter]=useState("all"),[checkIn,setCheckIn]=useState(""),[checkOut,setCheckOut]=useState("");
  const [selected,setSelected]=useState<Room|null>(null),[bookingOpen,setBookingOpen]=useState(false),[bookingBusy,setBookingBusy]=useState(false),[bookingError,setBookingError]=useState(""),[bookingResult,setBookingResult]=useState<BookingResult|null>(null);
@@ -48,7 +48,7 @@ function formatChatText(content:string){
  const [authError,setAuthError]=useState(""),[authBusy,setAuthBusy]=useState(false);
  const [myBookingsOpen,setMyBookingsOpen]=useState(false),[myBookings,setMyBookings]=useState<any[]>([]),[myBookingsError,setMyBookingsError]=useState("");
  const [lookupOpen,setLookupOpen]=useState(false),[lookupCode,setLookupCode]=useState(""),[lookupEmail,setLookupEmail]=useState(""),[lookupResult,setLookupResult]=useState<any>(null),[lookupError,setLookupError]=useState("");
- const [chatOpen,setChatOpen]=useState(false),[chatInput,setChatInput]=useState(""),[chatBusy,setChatBusy]=useState(false),[chatMessages,setChatMessages]=useState<ChatMessage[]>([{role:"assistant",content:"Hi, I’m Voyage, your Haven travel concierge. Ask me about our rooms, choosing a stay, booking steps, or planning your trip. ✨"}]);
+ const [chatOpen,setChatOpen]=useState(false),[detailImageIndex,setDetailImageIndex]=useState(0),[chatInput,setChatInput]=useState(""),[chatBusy,setChatBusy]=useState(false),[chatMessages,setChatMessages]=useState<ChatMessage[]>([{role:"assistant",content:"Hi, I’m Voyage, your Haven travel concierge. Ask me about our rooms, choosing a stay, booking steps, or planning your trip. ✨"}]);
  const [staffOpen,setStaffOpen]=useState(false),[staffEmail,setStaffEmail]=useState(""),[staffPassword,setStaffPassword]=useState(""),[staffError,setStaffError]=useState(""),[staffBusy,setStaffBusy]=useState(false),[dashboard,setDashboard]=useState<any>(null),[staffName,setStaffName]=useState(""),[staffToken,setStaffToken]=useState("");
  const [newRoom,setNewRoom]=useState({hotel:"",room_number:"",style:"standard",price_per_night:"",is_wifi:true,is_ac:false,is_balcony:false,is_tv:false});
  const [mobileMenu,setMobileMenu]=useState(false),[notice,setNotice]=useState("");
