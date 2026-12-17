@@ -4,6 +4,11 @@ from hotel_room import api as hotel_api
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/auth/register/', hotel_api.customer_register, name='customer-register'),
+    path('api/auth/login/', hotel_api.customer_login, name='customer-login'),
+    path('api/customer/bookings/', hotel_api.customer_bookings, name='customer-bookings'),
+    path('api/admin/dashboard/', hotel_api.admin_dashboard, name='admin-dashboard'),
+    path('api/admin/employees/', hotel_api.admin_create_employee, name='admin-create-employee'),
     path('api/catalog/', hotel_api.catalog, name='public-room-catalog'),
     path('api/rooms/<int:room_id>/', hotel_api.room_detail, name='public-room-detail'),
     path('api/bookings/', hotel_api.create_booking, name='public-create-booking'),
