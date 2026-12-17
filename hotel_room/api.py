@@ -302,15 +302,15 @@ def assistant_chat(request):
         return JsonResponse({"error": "Write a message (up to 4,000 characters)."}, status=400)
     from django.conf import settings
     api_key = getattr(settings, "TRAVEL_AI_API_KEY", "")
-    model = getattr(settings, "TRAVEL_AI_MODEL", "gemini-2.5-flash")
+    configured_model = getattr(settings, "TRAVEL_AI_MODEL", "gemini-2.5-flash-lite")\n    model = "gemini-2.5-flash-lite" if configured_model == "gemini-2.5-flash" else configured_model
     if not api_key:
         return JsonResponse({"error": "Voyage AI is not configured yet. Add TRAVEL_AI_API_KEY to the backend environment."}, status=503)
     history = data.get("history", []) if isinstance(data, dict) else []
-    history = history[-10:] if isinstance(history, list) else []
+    history = history[-4:] if isinstance(history, list) else []
     contents = []
     for item in history:
         if isinstance(item, dict) and item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str):
-            contents.append({"role": "user" if item["role"] == "user" else "model", "parts": [{"text": item["content"][:4000]}]})
+            contents.append({"role": "user" if item["role"] == "user" else "model", "parts": [{"text": item["content"][:900]}]})
     contents.append({"role": "user", "parts": [{"text": message}]})
     inventory = list(Room.objects.select_related("hotel").values("hotel__name", "room_number", "style", "booking_price")[:60])
     prompt = (
@@ -328,8 +328,8 @@ def assistant_chat(request):
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             params={"key": api_key},
             json={"system_instruction": {"parts": [{"text": prompt}]}, "contents": contents,
-                  "generationConfig": {"temperature": 0.55, "maxOutputTokens": 900}},
-            timeout=(5, 30),
+                  "generationConfig": {"temperature": 0.35, "maxOutputTokens": 420}},
+            timeout=(3, 16),
         )
         response.raise_for_status()
         parts = response.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
