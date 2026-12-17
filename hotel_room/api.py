@@ -231,3 +231,49 @@ def staff_update_booking(request, reference):
     booking.booking_status = status
     booking.save(update_fields=["booking_status"])
     return JsonResponse({"reference": reference, "status": status})
+
+
+@csrf_exempt
+@require_POST
+def staff_create_room(request):
+    if not _staff(request):
+        return JsonResponse({"error": "Staff sign-in required."}, status=401)
+    data = _body(request) or {}
+    hotel_name = str(data.get("hotel", "")).strip()
+    number = str(data.get("room_number", "")).strip()
+    style = str(data.get("style", "standard")).strip()
+    try:
+        price = int(data.get("price_per_night", 0))
+    except (TypeError, ValueError):
+        price = 0
+    if not hotel_name or len(hotel_name) > 32 or not number or len(number) > 10 or style not in {"standard", "delux", "family", "business"} or price <= 0:
+        return JsonResponse({"error": "Enter a property name, unique room number, valid room type and positive nightly rate."}, status=400)
+    hotel, _ = Hotel.objects.get_or_create(name=hotel_name)
+    if Room.objects.filter(room_number=number).exists():
+        return JsonResponse({"error": "That room number already exists."}, status=409)
+    room = Room.objects.create(
+        hotel=hotel, room_number=number, style=style, booking_price=price,
+        is_wifi=bool(data.get("is_wifi")), is_ac=bool(data.get("is_ac")),
+        is_balcony=bool(data.get("is_balcony")), is_tv=bool(data.get("is_tv")),
+    )
+    return JsonResponse({"room": _room(room)}, status=201)
+
+
+@csrf_exempt
+@require_POST
+def staff_update_room(request, room_id):
+    if not _staff(request):
+        return JsonResponse({"error": "Staff sign-in required."}, status=401)
+    from django.shortcuts import get_object_or_404
+    room = get_object_or_404(Room, pk=room_id)
+    data = _body(request) or {}
+    if "price_per_night" in data:
+        try:
+            price = int(data["price_per_night"])
+        except (TypeError, ValueError):
+            return JsonResponse({"error": "Enter a valid nightly rate."}, status=400)
+        if price <= 0:
+            return JsonResponse({"error": "Nightly rate must be positive."}, status=400)
+        room.booking_price = price
+        room.save(update_fields=["booking_price"])
+    return JsonResponse({"room": _room(room)})
