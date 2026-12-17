@@ -74,10 +74,17 @@ def customer_register(request):
     if not name or len(name) > 64 or "@" not in email or len(phone) < 7 or len(phone) > 16 or len(password) < 8:
         return JsonResponse({"error": "Enter your name, valid email, phone, and a password with at least 8 characters."}, status=400)
     User = get_user_model()
-    if User.objects.filter(email=email).exists() or Person.objects.filter(email=email).exists():
+    if User.objects.filter(email=email).exists():
         return JsonResponse({"error": "An account with this email already exists. Please sign in."}, status=409)
     with transaction.atomic():
-        person = Person.objects.create(name=name, email=email, phone=phone, account_type="guest")
+        person = Person.objects.filter(email=email).first()
+        if person:
+            if person.account_type != "guest":
+                return JsonResponse({"error": "This email is already associated with a staff account."}, status=409)
+            person.name, person.phone = name, phone
+            person.save(update_fields=["name", "phone"])
+        else:
+            person = Person.objects.create(name=name, email=email, phone=phone, account_type="guest")
         user = User.objects.create_user(email=email, password=password, person=person, is_guest=True)
     return JsonResponse({"token": _issue_token(user), "name": name, "email": email, "role": "customer"}, status=201)
 
@@ -88,7 +95,7 @@ def customer_login(request):
     data = _body(request) or {}
     email = str(data.get("email", "")).strip().lower()
     user = authenticate(request, email=email, password=data.get("password", ""))
-    if not user or not user.is_active or not user.is_guest:
+    if not user or not user.is_active or not user.is_guest or user.is_staff or user.is_admin or user.is_superuser:
         return JsonResponse({"error": "Invalid customer credentials."}, status=401)
     return JsonResponse({"token": _issue_token(user), "name": getattr(user.person, "name", user.email), "email": user.email, "role": "customer"})
 
