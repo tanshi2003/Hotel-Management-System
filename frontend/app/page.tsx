@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { ArrowRight, CalendarDays, Check, ChevronDown, Compass, Heart, Hotel, MapPin, Menu, MessageCircle, Search, Send, ShieldCheck, Sparkles, Star, Waves, X, BedDouble, UserRound, ClipboardList, LogIn, LogOut, RefreshCw } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ChevronDown, Compass, Heart, Hotel, MapPin, Menu, MessageCircle, Search, Send, ShieldCheck, Sparkles, Star, Waves, X, BedDouble, UserRound, ClipboardList, LogIn, RefreshCw } from "lucide-react";
 
 type Room = { id:number; hotel:string; hotel_id:number; room_number:string; style:string; style_key:string; price_per_night:number; amenities:string[]; image_url:string; images?:{url:string;label:string}[] };
 type ChatAction = { label:string; kind:"rooms"|"booking"|"lookup"|"account" };
@@ -52,8 +52,6 @@ export default function Home(){
  const [chatOpen,setChatOpen]=useState(false),[detailImageIndex,setDetailImageIndex]=useState(0),[chatInput,setChatInput]=useState(""),[chatBusy,setChatBusy]=useState(false),[chatMessages,setChatMessages]=useState<ChatMessage[]>([{role:"assistant",content:"Hi, I’m Voyage, the Sunset Point Hotel team. Ask me about our rooms, choosing a stay, booking steps, or planning your trip. ✨"}]);
  const [staffOpen,setStaffOpen]=useState(false),[staffEmail,setStaffEmail]=useState(""),[staffPassword,setStaffPassword]=useState(""),[staffError,setStaffError]=useState(""),[staffBusy,setStaffBusy]=useState(false),[dashboard,setDashboard]=useState<any>(null),[staffName,setStaffName]=useState(""),[staffToken,setStaffToken]=useState("");
  const [newRoom,setNewRoom]=useState({hotel:"",room_number:"",style:"standard",price_per_night:"",is_wifi:true,is_ac:false,is_balcony:false,is_tv:false});
- const [profileOpen,setProfileOpen]=useState(false),[profile,setProfile]=useState({name:"",email:"",phone:"",city:"",country:"",zip_code:""}),[profileError,setProfileError]=useState(""),[profileNotice,setProfileNotice]=useState("");
- const [passwordForm,setPasswordForm]=useState({current_password:"",new_password:""});
  const [adminOpen,setAdminOpen]=useState(false),[adminToken,setAdminToken]=useState(""),[adminData,setAdminData]=useState<any>(null),[adminEmail,setAdminEmail]=useState(""),[adminPassword,setAdminPassword]=useState(""),[adminError,setAdminError]=useState(""),[adminBusy,setAdminBusy]=useState(false);
  const [adminEmployee,setAdminEmployee]=useState({name:"",email:"",phone:"",role:"receptionist",password:""}),[adminCustomer,setAdminCustomer]=useState({name:"",email:"",phone:"",password:""}),[adminRoom,setAdminRoom]=useState({hotel:"Sunset Point Hotel",room_number:"",style:"standard",price_per_night:"",is_wifi:true,is_ac:false,is_balcony:false,is_tv:false});
  const [mobileMenu,setMobileMenu]=useState(false),[notice,setNotice]=useState("");
