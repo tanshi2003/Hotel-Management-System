@@ -116,4 +116,4 @@ If the backend host changes, update `NEXT_PUBLIC_API_BASE_URL` in the workflow.
 - `POST /api/staff/rooms/` add a room/property.
 - `POST /api/staff/rooms/<id>/` update a room's nightly rate.
 
-Customer, employee and administrator API tokens are signed by Django and expire after twelve hours. Keep tokens in the browser session only; passwords and Gemini credentials remain on the backend.
+Customer, employee and administrator API tokens are signed by Django and expire after twelve hours. Tokens are stored in browser local storage until sign-out or expiry; passwords and Gemini credentials remain on the backend.
