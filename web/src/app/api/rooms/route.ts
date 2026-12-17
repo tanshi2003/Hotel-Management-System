@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Provide a valid check-in and check-out date range." }, { status: 400 });
   }
 
+  // Public catalogue reads use the caller-scoped client and published-hotel RLS.
   const { data: rooms, error } = await supabase.from("rooms")
     .select("id,room_number,floor,room_type:room_types(id,name,description,max_guests,base_nightly_rate,currency,amenities),hotel:hotels(id,name,city,country)")
     .eq("is_active", true).limit(100);
@@ -26,9 +28,12 @@ export async function GET(request: NextRequest) {
   available = available.filter(room => (room.room_type?.max_guests ?? 0) >= guests);
 
   if (checkIn && checkOut && available.length) {
+    // Booking visibility is private to each guest. This server-only read is used
+    // solely to compute public availability and never returns booking data.
+    const admin = createAdminClient();
     const ids = available.map(room => room.id);
     const now = new Date().toISOString();
-    const { data: occupied, error: bookingError } = await supabase.from("bookings")
+    const { data: occupied, error: bookingError } = await admin.from("bookings")
       .select("room_id")
       .in("room_id", ids)
       .lt("check_in", checkOut)
