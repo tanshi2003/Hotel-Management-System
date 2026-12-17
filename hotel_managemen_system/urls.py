@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.urls import path, include
+from django.views.generic import RedirectView
 from hotel_room import api as hotel_api
 
 urlpatterns = [
@@ -20,7 +21,7 @@ urlpatterns = [
     path('api/staff/rooms/', hotel_api.staff_create_room, name='staff-create-room'),
     path('api/staff/rooms/<int:room_id>/', hotel_api.staff_update_room, name='staff-update-room'),
     path('api/staff/bookings/<str:reference>/', hotel_api.staff_update_booking, name='staff-update-booking'),
-    path('', include('root_app.urls')),
+    path('', RedirectView.as_view(url='https://tanshi2003.github.io/Hotel-Management-System/', permanent=False), name='frontend-home'),
     path('hms/home/', include('root_app.urls')),
     path('hms/rooms/', include('hotel_room.urls')),
     path('hms/user/', include(('user_profile.urls', 'user_profile'))),
