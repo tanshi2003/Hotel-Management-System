@@ -317,11 +317,11 @@ def assistant_chat(request):
         lines = [f"- **{row['hotel__name']}**, {row['style']} room: ₹{row['booking_price']:,} per night" for row in inventory[:8]]
         return JsonResponse({"reply": "Here are the current sample stays and nightly rates:\n" + "\n".join(lines) + "\n\nChoose a room to view its details and check your dates. Availability is confirmed during booking."})
     if any(word in question for word in ("how do i book", "how to book", "booking process", "reserve a room", "make a booking")):
-        return JsonResponse({"reply": "**Booking a Haven stay**\n1. Browse the room collection.\n2. Open a room and choose your check-in and check-out dates.\n3. Enter your guest details and submit the reservation request.\n4. Save your reference to look up the request later.\n\nA submitted request is not a confirmed booking until the hotel team updates its status."})
+        return JsonResponse({"reply": "**Booking a Sunset Point Hotel stay**\n1. Browse the room collection.\n2. Open a room and choose your check-in and check-out dates.\n3. Enter your guest details and submit the reservation request.\n4. Save your reference to look up the request later.\n\nA submitted request is not a confirmed booking until the hotel team updates its status."})
     if not api_key:
         return JsonResponse({"error": "Voyage AI is not configured yet. Add TRAVEL_AI_API_KEY to the backend environment."}, status=503)
     prompt = (
-        "You are Voyage, Haven hotel's friendly travel and booking concierge. Answer clearly, warmly, and concisely. "
+        "You are Voyage, Sunset Point Hotel's friendly travel and booking concierge. Answer clearly, warmly, and concisely. "
         "Format answers for easy scanning: use **bold** for important names, prices, dates and next steps; use short headings and bullet lists for multiple options. "
         "When useful, finish with one clear next action, such as browsing stays, checking a booking, or signing in. "
         "Use this current room catalogue as context, but never claim a room is available for dates until the booking API confirms it. "
