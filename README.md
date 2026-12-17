@@ -20,6 +20,8 @@ The frontend is a statically exported Next.js application hosted on GitHub Pages
 - Submit reservation requests after the backend validates room availability.
 - Receive a unique reservation reference and look up a reservation using the reference and booking email.
 - View reservations associated with a signed-in customer.
+- Manage a personal profile, including name, email, phone number and optional address details.
+- Change the account password after verifying the current password.
 - Chat with **Voyage AI** for room information, booking guidance and travel suggestions.
 
 ### Employee operations
@@ -32,7 +34,8 @@ The frontend is a statically exported Next.js application hosted on GitHub Pages
 ### Administrator operations
 - Separate administrator sign-in and dashboard.
 - View high-level booking, room, customer and employee metrics.
-- Create manager and receptionist accounts.
+- Full CRUD management for room inventory, employee accounts, customer accounts and reservations.
+- Create manager and receptionist accounts, edit contact details and roles, reset account passwords, deactivate accounts, or remove records where safe.
 
 > **Booking note:** Submitting a reservation creates a request for staff review. It is not an online payment or an automatically confirmed reservation. Payment processing is not implemented.
 
@@ -254,6 +257,9 @@ Use the administrator portal to create employee accounts. Employees use the Empl
 | POST | `/api/auth/register/` | Customer registration |
 | POST | `/api/auth/login/` | Customer sign-in |
 | GET | `/api/customer/bookings/` | Signed-in customer's bookings |
+| GET | `/api/customer/profile/` | Retrieve the signed-in customer profile |
+| POST | `/api/customer/profile/update/` | Update name, email, phone and address details |
+| POST | `/api/customer/password/` | Change password after current-password verification |
 | POST | `/api/bookings/` | Submit a reservation request |
 | POST | `/api/bookings/lookup/` | Look up a reservation |
 | POST | `/api/assistant/chat/` | Voyage AI concierge |
@@ -265,10 +271,16 @@ Use the administrator portal to create employee accounts. Employees use the Empl
 | POST | `/api/admin/login/` | Administrator sign-in |
 | GET | `/api/admin/dashboard/` | Administrator metrics and employee list |
 | POST | `/api/admin/employees/` | Create an employee account |
+| PATCH / DELETE | `/api/admin/employees/<id>/` | Update or delete an employee account |
+| POST | `/api/admin/customers/` | Create a customer account |
+| PATCH / DELETE | `/api/admin/customers/<id>/` | Update or delete a customer account |
+| POST | `/api/admin/rooms/` | Create a room |
+| PATCH / DELETE | `/api/admin/rooms/<id>/` | Update or delete a room (rooms with reservation history are protected) |
+| PATCH / DELETE | `/api/admin/bookings/<reference>/` | Update a reservation status or delete a reservation |
 
 After a successful customer, employee or administrator sign-in, the backend sends a branded HTML and plain-text security confirmation to the account email address. Configure the SMTP environment variables above on the backend host to deliver messages. Without SMTP configuration, Django uses its console email backend for local development. An email delivery failure is logged and does not block a valid sign-in.
 
-Customer, employee and administrator access uses Django-signed tokens with a twelve-hour maximum age. The frontend stores customer sign-in tokens in browser local storage until sign-out or expiry.
+Customer, employee and administrator access uses Django-signed tokens with a twelve-hour maximum age. The frontend stores customer sign-in tokens in browser local storage until sign-out or expiry. Admin-only CRUD routes require an administrator token. Customer profile routes require the matching signed-in customer token. Cross-origin requests allow only the configured frontend origin and the required HTTP methods. Employees cannot access administrator CRUD operations.
 
 ---
 
