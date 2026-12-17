@@ -1,56 +1,119 @@
-# Haven | Hotel & Travel Management Platform
+# Haven | Hotel & Travel Management System
 
-Haven is being rebuilt as a full hotel and travel management product. The repository keeps its existing Django business domain while introducing a Next.js guest experience.
+Haven is a hotel discovery, room reservation and hotel-operations platform. The guest frontend is a statically exported Next.js application deployed on **GitHub Pages**. Django remains the API and business-logic backend.
 
-## Product architecture
+## Product capabilities
 
-- **Frontend:** Next.js 15, React 19, TypeScript
-- **Backend:** Django 5.2
-- **Database:** SQLite for local development; PostgreSQL is supported through `DATABASE_URL` and Neon is the planned hosted database
-- **AI:** Gemini-powered Voyage AI foundation in Django
-- **Authentication:** Django accounts currently exist; Auth.js integration is a planned frontend milestone
+### Guest experience
+- Browse real hotel room inventory from Django.
+- Search by property or room type, filter room categories and check date availability.
+- Open room details and review rates and amenities.
+- Submit a reservation request. The backend rechecks availability inside a database transaction and creates a unique reservation reference.
+- Look up a reservation using its reference and booking email.
+- Use the floating Voyage AI chat assistant for room guidance and trip-planning help.
 
-## Run the Django backend
+### Staff operations
+- Staff sign-in using an existing Django staff/superuser account.
+- Dashboard metrics for bookings, pending reservations, rooms and guests.
+- Review reservations and update their operational status.
+- Add rooms and properties, and edit nightly room rates.
 
-From the repository root:
+Reservation requests are not payment confirmations. Online payment processing is not implemented.
+
+## Architecture
+
+| Layer | Technology |
+|---|---|
+| Guest and staff UI | Next.js 15, React 19, TypeScript |
+| Frontend hosting | GitHub Pages (static export) |
+| API and business logic | Django 5.2 |
+| Database | PostgreSQL via `DATABASE_URL`, SQLite for local development |
+| AI | Gemini API, called server-side by Django |
+
+The static frontend cannot host Django or keep API secrets. The backend must be deployed separately. No Gemini key belongs in frontend code or GitHub Pages build variables.
+
+## Local development
+
+### 1. Start Django
+
+From the repository root, activate your Python virtual environment and install requirements:
 
 ```powershell
-py -m venv venv
-.\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+$env:DEBUG = "True"
+python manage.py makemigrations
 python manage.py migrate
 python manage.py seed_demo_data
 python manage.py runserver
 ```
 
-Django runs at http://127.0.0.1:8000.
+Django API: `http://127.0.0.1:8000`
 
-## Run the Next.js frontend
+The demo seeder creates sample inventory for local development. Replace it with real hotel data before production.
 
-Open a second terminal:
+### 2. Start the Next.js frontend
+
+In a second terminal:
 
 ```powershell
 cd frontend
 npm install
+Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000.
+Open `http://localhost:3000`. The frontend reads `NEXT_PUBLIC_API_BASE_URL` from `.env.local`; the local default is `http://127.0.0.1:8000`.
 
-The Next.js route at `/api/catalog` proxies requests to Django, so the browser does not need cross-origin API access. Set `DJANGO_API_URL` when the backend is not running at `http://127.0.0.1:8000`.
+### 3. Configure Voyage AI locally
 
-## Current working functionality
+Set the key in the Django backend environment, never in the frontend:
 
-- Responsive guest-facing Haven landing and room discovery experience
-- Room catalogue is loaded from Django's database, not hardcoded in the frontend
-- Search by hotel name and room style
-- Filter by room category
-- Date-range availability filtering against active booking records
-- Local shortlist/favourites
-- A management command to create sample local inventory
+```powershell
+$env:TRAVEL_AI_API_KEY = "YOUR_GEMINI_API_KEY"
+$env:TRAVEL_AI_MODEL = "gemini-2.5-flash"
+```
 
-Sample inventory is development data, not real hotel inventory. The booking checkout, payment processing, Auth.js sign-in, management dashboard APIs, and live Voyage AI user interface are subsequent implementation milestones. The AI backend foundation already exists under `travel_assistant/`.
+Restart Django after setting environment variables.
 
-## Existing Django application
+## Production configuration
 
-The existing apps remain in place: `hotel_room`, `room_booking`, `user_profile`, `management`, and `travel_assistant`. The original Django templates remain available while the new frontend is developed.
+### Django backend host
+
+Configure these environment variables on the backend host:
+
+- `DJANGO_SECRET_KEY`: strong random secret.
+- `DEBUG=False`.
+- `ALLOWED_HOSTS`: backend host name.
+- `DATABASE_URL`: Neon PostgreSQL connection string with SSL.
+- `FRONTEND_ORIGINS=https://tanshi2003.github.io`.
+- `TRAVEL_AI_API_KEY`: Gemini API key (or `GEMINI_API_KEY`).
+- `TRAVEL_AI_MODEL=gemini-2.5-flash`.
+
+Run `python manage.py migrate` after deploying backend changes. Create the first staff account with `python manage.py createsuperuser`. The account must have staff/superuser privileges to access the staff portal.
+
+### GitHub Pages frontend
+
+A workflow at `.github/workflows/deploy-pages.yml` builds the static Next.js export on pushes to `main` and deploys `frontend/out` to GitHub Pages.
+
+In repository settings, set **Pages → Build and deployment → Source → GitHub Actions**. The workflow uses the repository base path `/Hotel-Management-System` and the configured Django backend URL.
+
+The public frontend URL is:
+
+`https://tanshi2003.github.io/Hotel-Management-System/`
+
+If the backend host changes, update `NEXT_PUBLIC_API_BASE_URL` in the workflow.
+
+## API routes
+
+- `GET /api/catalog/` room catalogue and availability filters.
+- `GET /api/rooms/<id>/` room details.
+- `POST /api/bookings/` public reservation request.
+- `POST /api/bookings/lookup/` reservation lookup.
+- `POST /api/assistant/chat/` Voyage AI chat.
+- `POST /api/staff/login/` staff token sign-in.
+- `GET /api/staff/dashboard/` staff dashboard data.
+- `POST /api/staff/bookings/<reference>/` update booking status.
+- `POST /api/staff/rooms/` add a room/property.
+- `POST /api/staff/rooms/<id>/` update a room's nightly rate.
+
+Staff API tokens are signed by Django and expire after eight hours.
