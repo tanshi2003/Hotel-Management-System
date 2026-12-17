@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +57,8 @@ export async function POST(request: NextRequest) {
     const result = await response.json();
     const answer = result.candidates?.[0]?.content?.parts?.map((part: {text?:string}) => part.text ?? "").join("\n").trim();
     if (!answer) throw new Error("Gemini returned an empty answer.");
-    const { error: saveAssistantError } = await supabase.from("travel_messages").insert({ conversation_id: id, role: "assistant", content: answer });
+    const admin = createAdminClient();
+    const { error: saveAssistantError } = await admin.from("travel_messages").insert({ conversation_id: id, role: "assistant", content: answer });
     if (saveAssistantError) throw new Error("Unable to save assistant reply.");
     return NextResponse.json({ conversationId: id, answer }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
