@@ -4,7 +4,8 @@ from datetime import date
 from uuid import uuid4
 
 from django.contrib.auth import authenticate, login, logout
-from django.core import signing\nfrom django.contrib.auth import get_user_model
+from django.core import signing
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.http import JsonResponse
 from django.utils.dateparse import parse_date
@@ -176,7 +177,8 @@ def assistant_chat(request):
         )
         response.raise_for_status()
         parts = response.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
-        reply = "\n".join(part.get("text", "") for part in parts).strip()
+        reply = "
+".join(part.get("text", "") for part in parts).strip()
         if not reply: raise ValueError("Empty response")
         return JsonResponse({"reply": reply})
     except Exception:
