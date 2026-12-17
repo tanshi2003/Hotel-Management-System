@@ -245,6 +245,8 @@ def customer_update_profile(request):
     zip_code = str(data.get("zip_code", "")).strip()
     if not name or len(name) > 64 or "@" not in email or len(phone) < 7 or len(phone) > 16:
         return JsonResponse({"error": "Enter a valid name, email and phone number."}, status=400)
+    if (city or country or zip_code) and (not city or not country or not zip_code.isdigit()):
+        return JsonResponse({"error": "Enter city, country and a numeric postal code together."}, status=400)
     if get_user_model().objects.exclude(pk=user.pk).filter(email=email).exists() or Person.objects.exclude(pk=user.person_id).filter(email=email).exists():
         return JsonResponse({"error": "That email address is already in use."}, status=409)
     with transaction.atomic():
@@ -254,13 +256,10 @@ def customer_update_profile(request):
         if user.email != email:
             user.email = email
             user.save(update_fields=["email"])
+        from user_profile.models import Address
         if city or country or zip_code:
-            from user_profile.models import Address
-            if not city or not country or not zip_code.isdigit():
-                return JsonResponse({"error": "Enter city, country and a numeric postal code together."}, status=400)
             Address.objects.update_or_create(person=person, defaults={"city": city, "country": country, "zip_code": int(zip_code)})
         else:
-            from user_profile.models import Address
             Address.objects.filter(person=person).delete()
     return JsonResponse({"profile": {"name": name, "email": email, "phone": phone, "city": city, "country": country, "zip_code": zip_code}})
 
@@ -302,7 +301,7 @@ def admin_dashboard(request):
         return JsonResponse({"error": "Administrator access required."}, status=403)
     User = get_user_model()
     staff_rows = []
-    for employee in User.objects.filter(is_staff=True).select_related("person").order_by("email"):
+    for employee in User.objects.filter(is_staff=True, is_admin=False, is_superuser=False).select_related("person").order_by("email"):
         staff_rows.append({"id": employee.pk, "name": employee.person.name if employee.person else "",
             "email": employee.email, "phone": employee.person.phone if employee.person else "",
             "role": employee.person.account_type if employee.person else "staff", "is_active": employee.is_active})
