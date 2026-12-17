@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowRight, CalendarDays, Check, ChevronDown, Compass, Heart, Hotel,
+  ArrowRight, CalendarDays, Compass, Heart, Hotel,
   MapPin, Menu, Search, ShieldCheck, Sparkles, Star, Users, Wifi, Wind,
   Tv, Waves, X,
 } from "lucide-react";
@@ -134,10 +134,6 @@ export default function Home() {
           <label className="search-field">
             <span>CHECK OUT</span>
             <div><CalendarDays size={17} /><input type="date" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} /></div>
-          </label>
-          <label className="search-field guest-field">
-            <span>GUESTS</span>
-            <div><Users size={17} /><select value={guests} onChange={(e) => setGuests(e.target.value)}><option>1 guest</option><option>2 guests</option><option>3 guests</option><option>4 guests</option><option>5+ guests</option></select><ChevronDown size={14} /></div>
           </label>
           <button className="search-button" type="submit"><Search size={18} /><span>Search stays</span></button>
         </form>
