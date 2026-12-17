@@ -1,0 +1,30 @@
+name: Django backend checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "hotel_managemen_system/**"
+      - "hotel_room/**"
+      - "room_booking/**"
+      - "user_profile/**"
+      - "travel_assistant/**"
+      - "requirements.txt"
+      - ".github/workflows/backend-check.yml"
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install check dependencies
+        run: python -m pip install "Django==5.2.4" "whitenoise==6.9.0" "requests>=2.32,<3" "dj-database-url==3.0.1"
+      - name: Compile Python modules
+        run: python -m compileall -q hotel_managemen_system hotel_room room_booking user_profile travel_assistant management
+      - name: Run Django system checks
+        run: python manage.py check
