@@ -378,7 +378,9 @@ def admin_manage_employee(request, employee_id):
     if employee.pk == admin.pk or employee.is_superuser or employee.is_admin:
         return JsonResponse({"error": "Administrator accounts are protected from employee management actions."}, status=403)
     if request.method == "DELETE":
+        person = employee.person
         employee.delete()
+        if person: person.delete()
         return JsonResponse({"deleted": True})
     data = _body(request) or {}
     person = employee.person
@@ -411,7 +413,9 @@ def admin_manage_customer(request, customer_id):
     if not customer:
         return JsonResponse({"error": "Customer not found."}, status=404)
     if request.method == "DELETE":
+        person = customer.person
         customer.delete()
+        if person: person.delete()
         return JsonResponse({"deleted": True})
     data = _body(request) or {}
     person = customer.person
