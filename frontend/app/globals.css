@@ -179,3 +179,37 @@ button{cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}.room-image
  .topbar .brand-word{font-size:23px}
  .topbar .nav-links{flex:none}
 }
+
+
+/* Customer profile and administrator workspace */
+.profile-modal{max-height:88vh;overflow:auto}
+.profile-password{margin-top:26px;padding-top:20px;border-top:1px solid #e8e5dc}
+.profile-password h3{font:600 23px 'Cormorant Garamond',serif;color:#203b31;margin:0 0 12px}
+.admin-modal{width:min(1080px,94vw);max-height:92vh;overflow:auto}
+.admin-modal .staff-heading{align-items:flex-start}
+.admin-modal .staff-heading h2{margin:7px 0}
+.admin-modal .table-title{margin-top:30px}
+.admin-create-form{margin-bottom:14px}
+.admin-record-list{display:grid;gap:8px;margin-top:12px}
+.admin-record{border:1px solid #e5e5dc;background:#fffefa;padding:12px 14px}
+.admin-record summary{display:flex;justify-content:space-between;gap:16px;align-items:center;cursor:pointer;color:#294638;font-size:12px;font-weight:700;list-style:none}
+.admin-record summary::-webkit-details-marker{display:none}
+.admin-record summary:after{content:"＋";color:#a18759;font-size:17px}
+.admin-record[open] summary:after{content:"−"}
+.admin-record summary span{font-size:11px;color:#788278;font-weight:500}
+.admin-edit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:14px}
+.admin-edit-grid input,.admin-edit-grid select{min-width:0;width:100%;border:1px solid #e3e4dc;background:#fff;padding:10px 11px;color:#294638;font:12px 'DM Sans',sans-serif}
+.admin-edit-grid .outline-button,.admin-edit-grid .danger-button{min-height:36px}
+.admin-active{display:flex;align-items:center;gap:8px;color:#536457;font-size:12px}
+.admin-active input{width:auto}
+.danger-button{border:1px solid #d9b8ae;background:#fff8f5;color:#9a4e3e;padding:8px 12px;font-size:11px;font-weight:700;cursor:pointer}
+.danger-button:hover{background:#f8e9e4}
+.admin-modal .table-scroll{margin-top:10px}
+.admin-modal table{min-width:720px}
+@media(max-width:760px){
+ .admin-modal{width:96vw;padding:22px 16px}
+ .admin-edit-grid{grid-template-columns:1fr 1fr}
+ .admin-record summary{align-items:flex-start;flex-direction:column;gap:5px}
+ .admin-modal .staff-heading{flex-direction:column;gap:12px}
+}
+@media(max-width:480px){.admin-edit-grid{grid-template-columns:1fr}}
