@@ -375,9 +375,9 @@ def admin_manage_employee(request, employee_id):
     employee = User.objects.filter(pk=employee_id, is_staff=True).select_related("person").first()
     if not employee:
         return JsonResponse({"error": "Employee not found."}, status=404)
+    if employee.pk == admin.pk or employee.is_superuser or employee.is_admin:
+        return JsonResponse({"error": "Administrator accounts are protected from employee management actions."}, status=403)
     if request.method == "DELETE":
-        if employee.pk == admin.pk or employee.is_superuser or employee.is_admin:
-            return JsonResponse({"error": "You cannot delete your own or another administrator account here."}, status=403)
         employee.delete()
         return JsonResponse({"deleted": True})
     data = _body(request) or {}
