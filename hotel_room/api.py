@@ -229,9 +229,17 @@ def staff_update_booking(request, reference):
     if status not in allowed: return JsonResponse({"error": "Invalid booking status."}, status=400)
     from django.shortcuts import get_object_or_404
     booking = get_object_or_404(Booking, reservation_number=reference)
-    booking.booking_status = status
-    booking.save(update_fields=["booking_status"])
-    return JsonResponse({"reference": reference, "status": status})
+    from room_booking.lifecycle import transition_booking
+    from django.core.exceptions import ValidationError
+    person = getattr(request.staff_user, "person", None)
+    role = getattr(person, "account_type", "admin")
+    if request.staff_user.is_superuser or request.staff_user.is_admin:
+        role = "admin"
+    try:
+        transition_booking(booking, status, role)
+    except ValidationError:
+        return JsonResponse({"error": "That status change is not allowed from the current booking state."}, status=409)
+    return JsonResponse({"reference": reference, "status": booking.booking_status})
 
 
 @csrf_exempt
