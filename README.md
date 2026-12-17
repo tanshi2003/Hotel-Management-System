@@ -1,70 +1,56 @@
 # Hotel Management System
 
-An evolving Django hotel and travel management platform. The existing application supports room discovery, guest accounts, wishlist-based reservations, booking history and management workflows. The feature branch also introduces **Voyage AI**, a guest-authenticated travel concierge foundation.
+A hotel and travel management platform evolving from the original Django application into a modern Next.js + Supabase product with a Gemini-powered travel concierge.
 
-## Current capabilities
+## Architecture
 
-- Browse room categories and details
-- Check room availability for date ranges
-- Add rooms and optional services to a wishlist
-- Submit reservation requests and view reservation history
-- Guest registration, login and profile management
-- Role-aware hotel management and booking status transitions
-- Django admin for hotel operations
-- Voyage AI conversation API with persistent chat history (feature branch)
+- **Frontend and application APIs:** Next.js 16 App Router, React 19 and TypeScript in `web/`
+- **Database and identity:** Supabase PostgreSQL, Supabase Auth and Row Level Security
+- **AI:** Gemini API for Voyage AI, called only from server-side route handlers
+- **Legacy application:** Existing Django implementation remains in the repository during the migration
 
-## Technology
+## Current application features
 
-- **Backend:** Python, Django 5.2
-- **Frontend:** Django templates, HTML, CSS, JavaScript, Bootstrap
-- **Database:** SQLite for local development; PostgreSQL supported through `DATABASE_URL`
-- **Deployment:** Gunicorn and WhiteNoise; Render configuration is included
-- **AI:** Gemini API through a server-side provider service (optional)
+The original Django project includes room discovery, guest profiles, wishlist-based reservation requests, booking history and a hotel management area.
 
-## Run locally
+The new Next.js foundation includes:
+- Public room catalogue and availability search API
+- Guest sign-up/sign-in using Supabase Auth
+- Guest booking history
+- Server-side reservation creation with database-priced totals and a 15-minute pending hold
+- Cancellation endpoint with a 24-hour cutoff and refund-review flag
+- Voyage AI travel chat with persistent conversations
+
+## Run the Next.js application
 
 ```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-python manage.py migrate
-python manage.py runserver
+cd web
+cp .env.example .env.local
+npm install
+npm run dev
 ```
 
-Open `http://127.0.0.1:8000/`.
+Set the Supabase URL, publishable key, server-only secret key and Gemini API key in `web/.env.local`. Never commit secrets.
 
-## Voyage AI setup (feature branch)
+## Database setup
 
-Set these environment variables on the Django backend:
+The schema draft is in `supabase/schema/hotel_booking_core.sql`. It contains hotel inventory, room types, rooms, guest profiles, reservations, overlap protection, RLS policies and Voyage AI conversation storage.
 
-```env
-TRAVEL_AI_PROVIDER=gemini
-TRAVEL_AI_API_KEY=your_gemini_api_key
-TRAVEL_AI_MODEL=gemini-2.5-flash
-```
+The schema has not been applied to a Supabase project. The connected Supabase account currently has separate portfolio and restaurant projects; do not use either for hotel data without explicit project selection.
 
-Never expose the provider key in browser JavaScript, templates, or a public repository. For API routes and limitations, see [travel_assistant/README.md](travel_assistant/README.md).
+After a dedicated hotel project is selected:
+1. Create a Supabase migration using the Supabase CLI.
+2. Review and apply the SQL schema.
+3. Verify table grants, RLS policies, booking exclusion constraint and auth profile trigger.
+4. Run Supabase security/performance checks.
+5. Add hotel seed data and configure Next.js environment variables.
 
-API routes (authenticated session required):
+## Existing Django application
 
-- `GET/POST /api/travel/conversations/`
-- `GET /api/travel/conversations/<uuid>/messages/`
-- `POST /api/travel/conversations/<uuid>/chat/`
+The original Django project remains available at the repository root, including its templates, room catalog, booking lifecycle and management pages. It is not removed while the Next.js application is brought up to feature parity.
 
-Voyage AI currently drafts travel plans using guest-provided context. It does not yet query live maps, weather, attraction availability, inventory or rates and cannot create or confirm bookings. Those integrations must be connected to trusted services before the assistant can make live claims or perform booking actions.
+## Important limitations
 
-## GitHub Pages
+The current Next.js slice is a foundation, not a complete production hotel system. Payment capture/refunds, staff administration, housekeeping, hotel-side booking confirmation, cancellation policy configuration, live maps/places/weather and notification integrations remain future phases. A pending booking hold is not a paid or confirmed reservation.
 
-GitHub Pages publishes only the static showcase in `docs/`. It cannot run Django, authentication, database-backed availability, payments or the AI backend. The live application requires a running Django service and database.
-
-## Project structure
-
-- `hotel_managemen_system/`: Django settings and URL configuration
-- `hotel_room/`: hotels, room catalog and availability checks
-- `room_booking/`: wishlist, bookings and booking lifecycle
-- `user_profile/`: accounts, guests and profiles
-- `management/`: hotel operations dashboard and status transitions
-- `travel_assistant/`: Voyage AI conversations, itineraries and provider integration
-- `templates/` and `static/`: server-rendered interface and assets
-- `docs/`: static GitHub Pages showcase
+GitHub Pages can host only the static showcase. The Next.js app requires a Node.js host that supports server route handlers. See [web/README.md](web/README.md).
