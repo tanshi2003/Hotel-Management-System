@@ -1,10 +1,17 @@
 from django.contrib import admin
 from django.urls import path, include
-from hotel_room.api import catalog
+from hotel_room import api as hotel_api
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('api/catalog/', catalog, name='public-room-catalog'),
+    path('api/catalog/', hotel_api.catalog, name='public-room-catalog'),
+    path('api/rooms/<int:room_id>/', hotel_api.room_detail, name='public-room-detail'),
+    path('api/bookings/', hotel_api.create_booking, name='public-create-booking'),
+    path('api/bookings/lookup/', hotel_api.lookup_booking, name='public-booking-lookup'),
+    path('api/assistant/chat/', hotel_api.assistant_chat, name='public-assistant-chat'),
+    path('api/staff/login/', hotel_api.staff_login, name='staff-login'),
+    path('api/staff/dashboard/', hotel_api.staff_dashboard, name='staff-dashboard'),
+    path('api/staff/bookings/<str:reference>/', hotel_api.staff_update_booking, name='staff-update-booking'),
     path('', include('root_app.urls')),
     path('hms/home/', include('root_app.urls')),
     path('hms/rooms/', include('hotel_room.urls')),
