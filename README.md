@@ -42,7 +42,7 @@ From the repository root, activate your Python virtual environment and install r
 pip install -r requirements.txt
 $env:DEBUG = "True"
 python manage.py makemigrations
-python manage.py migrate
+python manage.py migrate --run-syncdb
 python manage.py seed_demo_data
 python manage.py runserver
 ```
@@ -89,7 +89,7 @@ Configure these environment variables on the backend host:
 - `TRAVEL_AI_API_KEY`: Gemini API key (or `GEMINI_API_KEY`).
 - `TRAVEL_AI_MODEL=gemini-2.5-flash`.
 
-Run `python manage.py migrate` after deploying backend changes. Create the first staff account with `python manage.py createsuperuser`. The account must have staff/superuser privileges to access the staff portal.
+Run `python manage.py migrate --run-syncdb` after deploying backend changes. The legacy Django apps do not yet have committed initial migrations, so `--run-syncdb` creates their model tables while applying the Voyage AI migrations. Create the first staff account with `python manage.py createsuperuser`. The account must have staff/superuser privileges to access the staff portal.
 
 ### GitHub Pages frontend
 
