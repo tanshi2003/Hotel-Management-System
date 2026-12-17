@@ -1,11 +1,22 @@
+import json
+import logging
+from datetime import date
+from uuid import uuid4
+
+from django.contrib.auth import authenticate, login, logout
+from django.core.cache import cache
+from django.db import transaction
 from django.http import JsonResponse
-from django.views.decorators.http import require_GET
 from django.utils.dateparse import parse_date
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET, require_POST
 
-from .models import Room
-from room_booking.models import BookingHistory
+from .models import Hotel, Room
+from room_booking.models import Booking, BookingHistory
+from user_profile.models import Person
 
-
+logger = logging.getLogger(__name__)
+ACTIVE_STATUSES = ("requested", "pending", "confirmed", "checked-in")
 ROOM_IMAGES = {
     "standard": "https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1200&q=85",
     "delux": "https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1200&q=85",
@@ -14,53 +25,209 @@ ROOM_IMAGES = {
 }
 
 
+def _body(request):
+    try:
+        value = json.loads(request.body or "{}")
+        return value if isinstance(value, dict) else None
+    except (ValueError, UnicodeDecodeError):
+        return None
+
+
+def _room(room):
+    return {
+        "id": room.pk, "hotel": room.hotel.name, "hotel_id": room.hotel_id,
+        "room_number": room.room_number, "style": room.get_style_display(),
+        "style_key": room.style, "price_per_night": room.booking_price,
+        "amenities": [name for enabled, name in (
+            (room.is_wifi, "Wi-Fi"), (room.is_ac, "Air conditioning"),
+            (room.is_balcony, "Balcony"), (room.is_tv, "Smart TV"),
+        ) if enabled], "image_url": ROOM_IMAGES.get(room.style, ROOM_IMAGES["standard"]),
+    }
+
+
 @require_GET
 def catalog(request):
-    """Public room catalogue consumed by the Next.js guest experience."""
     rooms = Room.objects.select_related("hotel").all().order_by("hotel__name", "booking_price")
-
     query = request.GET.get("q", "").strip()
     style = request.GET.get("style", "").strip().lower()
-    raw_check_in = request.GET.get("check_in", "").strip()
-    raw_check_out = request.GET.get("check_out", "").strip()
-    check_in = parse_date(raw_check_in)
-    check_out = parse_date(raw_check_out)
-
     if query:
-        rooms = rooms.filter(hotel__name__icontains=query) | rooms.filter(style__icontains=query)
+        from django.db.models import Q
+        rooms = rooms.filter(Q(hotel__name__icontains=query) | Q(style__icontains=query))
     if style in {"standard", "delux", "family", "business"}:
         rooms = rooms.filter(style=style)
-
-    if raw_check_in or raw_check_out:
+    raw_in, raw_out = request.GET.get("check_in", ""), request.GET.get("check_out", "")
+    if raw_in or raw_out:
+        check_in, check_out = parse_date(raw_in), parse_date(raw_out)
         if not check_in or not check_out or check_out <= check_in:
             return JsonResponse({"error": "Enter a valid check-in and check-out date range."}, status=400)
-        active_statuses = ("requested", "pending", "confirmed", "checked-in")
-        unavailable_ids = BookingHistory.objects.filter(
-            check_in__lt=check_out,
-            check_out__gt=check_in,
-            reservation_number__booking_status__in=active_statuses,
+        blocked = BookingHistory.objects.filter(
+            check_in__lt=check_out, check_out__gt=check_in,
+            reservation_number__booking_status__in=ACTIVE_STATUSES,
         ).values_list("room_id", flat=True)
-        rooms = rooms.exclude(id__in=unavailable_ids)
+        rooms = rooms.exclude(pk__in=blocked)
+    return JsonResponse({"count": rooms.count(), "rooms": [_room(room) for room in rooms]})
 
-    results = []
-    for room in rooms:
-        amenities = [
-            label for enabled, label in (
-                (room.is_wifi, "Wi-Fi"),
-                (room.is_ac, "Air conditioning"),
-                (room.is_balcony, "Balcony"),
-                (room.is_tv, "Smart TV"),
-            ) if enabled
-        ]
-        results.append({
-            "id": room.id,
-            "hotel": room.hotel.name,
-            "room_number": room.room_number,
-            "style": room.get_style_display(),
-            "style_key": room.style,
-            "price_per_night": room.booking_price,
-            "amenities": amenities,
-            "image_url": ROOM_IMAGES.get(room.style, ROOM_IMAGES["standard"]),
-        })
 
-    return JsonResponse({"count": len(results), "rooms": results})
+@require_GET
+def room_detail(request, room_id):
+    from django.shortcuts import get_object_or_404
+    room = get_object_or_404(Room.objects.select_related("hotel"), pk=room_id)
+    return JsonResponse({"room": _room(room)})
+
+
+@csrf_exempt
+@require_POST
+def create_booking(request):
+    data = _body(request)
+    if not data:
+        return JsonResponse({"error": "Send valid booking details."}, status=400)
+    room_id = data.get("room_id")
+    check_in, check_out = parse_date(str(data.get("check_in", ""))), parse_date(str(data.get("check_out", "")))
+    name, email, phone = [str(data.get(k, "")).strip() for k in ("name", "email", "phone")]
+    if not check_in or not check_out or check_out <= check_in or check_in < date.today():
+        return JsonResponse({"error": "Choose valid future check-in and check-out dates."}, status=400)
+    if not name or len(name) > 64 or "@" not in email or len(phone) < 7:
+        return JsonResponse({"error": "Enter your name, a valid email and phone number."}, status=400)
+    try:
+        with transaction.atomic():
+            room = Room.objects.select_for_update().select_related("hotel").get(pk=int(room_id))
+            if BookingHistory.objects.filter(
+                room=room, check_in__lt=check_out, check_out__gt=check_in,
+                reservation_number__booking_status__in=ACTIVE_STATUSES,
+            ).exists():
+                return JsonResponse({"error": "This room is no longer available for those dates."}, status=409)
+            person, _ = Person.objects.get_or_create(
+                email=email, defaults={"name": name, "phone": phone, "account_type": "guest"}
+            )
+            changed = []
+            if person.name != name: person.name = name; changed.append("name")
+            if person.phone != phone: person.phone = phone; changed.append("phone")
+            if changed: person.save(update_fields=changed)
+            nights = (check_out - check_in).days
+            total = room.booking_price * nights
+            booking = Booking.objects.create(
+                person=person, booking_status="requested",
+                reservation_number=f"HAV-{uuid4().hex[:10].upper()}",
+            )
+            booking.rooms.add(room)
+            BookingHistory.objects.create(
+                reservation_number=booking, room=room, person=person,
+                check_in=check_in, check_out=check_out, total_price=total,
+            )
+        return JsonResponse({
+            "reservation_number": booking.reservation_number, "status": booking.booking_status,
+            "guest": name, "hotel": room.hotel.name, "room": room.room_number,
+            "check_in": check_in.isoformat(), "check_out": check_out.isoformat(),
+            "nights": nights, "total": total,
+        }, status=201)
+    except (Room.DoesNotExist, ValueError, TypeError):
+        return JsonResponse({"error": "The selected room could not be found."}, status=404)
+
+
+@csrf_exempt
+@require_POST
+def lookup_booking(request):
+    data = _body(request) or {}
+    code, email = str(data.get("reservation_number", "")).strip(), str(data.get("email", "")).strip().lower()
+    booking = Booking.objects.filter(reservation_number__iexact=code, person__email__iexact=email).select_related("person").first()
+    if not booking:
+        return JsonResponse({"error": "No booking matched that reference and email."}, status=404)
+    stays = []
+    for stay in booking.bookinghistory_set.select_related("room__hotel"):
+        stays.append({"hotel": stay.room.hotel.name if stay.room else "Hotel", "room": stay.room.room_number if stay.room else "", "check_in": stay.check_in.isoformat(), "check_out": stay.check_out.isoformat(), "total": stay.total_price})
+    return JsonResponse({"reservation_number": booking.reservation_number, "status": booking.booking_status, "guest": booking.person.name, "stays": stays})
+
+
+@csrf_exempt
+@require_POST
+def assistant_chat(request):
+    data = _body(request)
+    message = str((data or {}).get("message", "")).strip()
+    if not message or len(message) > 4000:
+        return JsonResponse({"error": "Write a message (up to 4,000 characters)."}, status=400)
+    from django.conf import settings
+    api_key = getattr(settings, "TRAVEL_AI_API_KEY", "")
+    model = getattr(settings, "TRAVEL_AI_MODEL", "gemini-2.5-flash")
+    if not api_key:
+        return JsonResponse({"error": "Voyage AI is not configured yet. Add TRAVEL_AI_API_KEY to the backend environment."}, status=503)
+    history = data.get("history", []) if isinstance(data, dict) else []
+    history = history[-10:] if isinstance(history, list) else []
+    contents = []
+    for item in history:
+        if isinstance(item, dict) and item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str):
+            contents.append({"role": "user" if item["role"] == "user" else "model", "parts": [{"text": item["content"][:4000]}]})
+    contents.append({"role": "user", "parts": [{"text": message}]})
+    inventory = list(Room.objects.select_related("hotel").values("hotel__name", "room_number", "style", "booking_price")[:60])
+    prompt = (
+        "You are Voyage, Haven hotel's friendly travel and booking concierge. Answer clearly and naturally. "
+        "Use this current room catalogue as context, but never claim a room is available for dates until the booking API confirms it. "
+        "Never claim a booking is made. Direct users to use the booking form. Do not invent amenities, policies or live travel facts. "
+        "Inventory snapshot: " + json.dumps(inventory) +
+        ". You can help compare listed rooms, explain booking steps, and plan trips. Currency is INR."
+    )
+    try:
+        import requests
+        response = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            params={"key": api_key},
+            json={"system_instruction": {"parts": [{"text": prompt}]}, "contents": contents,
+                  "generationConfig": {"temperature": 0.55, "maxOutputTokens": 900}},
+            timeout=(5, 30),
+        )
+        response.raise_for_status()
+        parts = response.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+        reply = "\n".join(part.get("text", "") for part in parts).strip()
+        if not reply: raise ValueError("Empty response")
+        return JsonResponse({"reply": reply})
+    except Exception:
+        logger.exception("Voyage AI request failed")
+        return JsonResponse({"error": "Voyage AI is temporarily unavailable. Please try again."}, status=502)
+
+
+def _staff(request):
+    user = request.user
+    return user.is_authenticated and (user.is_staff or user.is_superuser or bool(getattr(getattr(user, "person", None), "account_type", "") in ("admin", "manager", "receptionist")))
+
+
+@csrf_exempt
+@require_POST
+def staff_login(request):
+    data = _body(request) or {}
+    user = authenticate(request, username=data.get("email", ""), password=data.get("password", ""))
+    if not user or not user.is_active or not (user.is_staff or user.is_superuser or getattr(getattr(user, "person", None), "account_type", "") in ("admin", "manager", "receptionist")):
+        return JsonResponse({"error": "Invalid staff credentials or insufficient access."}, status=401)
+    login(request, user)
+    return JsonResponse({"authenticated": True, "name": getattr(getattr(user, "person", None), "name", user.email)})
+
+
+@require_GET
+def staff_dashboard(request):
+    if not _staff(request): return JsonResponse({"error": "Staff sign-in required."}, status=401)
+    bookings = Booking.objects.select_related("person").prefetch_related("bookinghistory_set__room__hotel").order_by("-pk")[:100]
+    rows = []
+    for booking in bookings:
+        stay = booking.bookinghistory_set.select_related("room__hotel").first()
+        rows.append({"reference": booking.reservation_number, "guest": booking.person.name if booking.person else "Guest",
+                     "email": booking.person.email if booking.person else "", "status": booking.booking_status,
+                     "hotel": stay.room.hotel.name if stay and stay.room else "", "room": stay.room.room_number if stay and stay.room else "",
+                     "check_in": stay.check_in.isoformat() if stay and stay.check_in else "",
+                     "check_out": stay.check_out.isoformat() if stay and stay.check_out else "",
+                     "total": stay.total_price if stay else 0})
+    return JsonResponse({"stats": {"bookings": Booking.objects.count(), "pending": Booking.objects.filter(booking_status__in=("requested", "pending")).count(),
+        "rooms": Room.objects.count(), "guests": Person.objects.count()},
+        "bookings": rows, "rooms": [_room(r) for r in Room.objects.select_related("hotel").all().order_by("hotel__name", "room_number")]})
+
+
+@csrf_exempt
+@require_POST
+def staff_update_booking(request, reference):
+    if not _staff(request): return JsonResponse({"error": "Staff sign-in required."}, status=401)
+    data = _body(request) or {}
+    status = str(data.get("status", ""))
+    allowed = {"requested", "pending", "confirmed", "checked-in", "checked-out", "canceled"}
+    if status not in allowed: return JsonResponse({"error": "Invalid booking status."}, status=400)
+    from django.shortcuts import get_object_or_404
+    booking = get_object_or_404(Booking, reservation_number=reference)
+    booking.booking_status = status
+    booking.save(update_fields=["booking_status"])
+    return JsonResponse({"reference": reference, "status": status})
